@@ -3,6 +3,7 @@
 The raw YAML is read, not the engine's loaders: those drop items for other platforms and stop at the first mistake.
 """
 
+import re
 from collections import Counter
 from collections.abc import Collection, Iterator
 from pathlib import Path
@@ -112,12 +113,15 @@ def _check_orphans(root: Path, items: list[dict], report: Report) -> None:
     exercises = used_by("exercise")
     sources = {path.with_suffix(".md") for path in exercises if path.suffix == ".html"}  # the .md a page is built from
     named = {text for item in items for text in _strings(item)}
-    # A companion file (a dbt project, an app) is used when a lesson or hint mentions its name.
+    # A companion file (a dbt project, an app) is used when a live lesson or hint mentions its name.
+    # Pages no item uses do not count, or a removed item's leftovers would vouch for each other.
+    live = hints | pages | {page.with_suffix(".md") for page in pages}
     prose = "\n".join((root / rel).read_text(encoding="utf-8", errors="replace")
-                      for folder in ("lessons", "hints") for rel in _files(root, folder))
+                      for rel in sorted(live) if (root / rel).is_file())
     for rel in _files(root, "exercises"):
         path = rel.as_posix()
-        if (rel in exercises or rel in sources or rel.name in prose
+        if (rel in exercises or rel in sources
+                or re.search(rf"(?<![\w-]){re.escape(rel.name)}(?![\w-])", prose)
                 or any(path == text or path.endswith("/" + text) for text in named)):
             continue
         report.error(path, "no item uses this exercise file")

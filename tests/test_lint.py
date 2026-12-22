@@ -67,13 +67,15 @@ def test_playground_course_needs_no_originals(clean):
 
 
 def test_orphans(clean):
-    for rel in ("lessons/old.html", "exercises/old.py", "hints/old.md", "quiz/old.yaml"):
+    for rel in ("lessons/old.html", "exercises/old.py", "exercises/settings.py", "hints/old.md", "quiz/old.yaml"):
         (clean / rel).write_text("questions: [{id: z, prompt: p, options: {a: x, b: y}, answer: a}]")
+    (clean / "lessons/old.html").write_text("Open old.py")  # an unused page does not make a file used
+    (clean / "exercises/settings.py").write_text("")  # nor does a longer name that ends the same way
     (clean / "exercises/app").mkdir()
     (clean / "exercises/app/settings.yml").write_text("")
-    (clean / "hints/say_hello.md").write_text("## Hint 1\nEdit settings.yml")  # a mentioned companion file is used
+    (clean / "hints/say_hello.md").write_text("## Hint 1\nEdit settings.yml and my_settings.py")  # a mentioned companion file is used
     flagged = {e.split(":")[0] for e in lint(clean).errors if "no item uses" in e}
-    assert flagged == {"lessons/old.html", "exercises/old.py", "hints/old.md", "quiz/old.yaml"}
+    assert flagged == {"lessons/old.html", "exercises/old.py", "exercises/settings.py", "hints/old.md", "quiz/old.yaml"}
 
 
 def test_quiz_problems(clean):
