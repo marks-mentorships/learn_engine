@@ -9,7 +9,7 @@ description = "__COURSE_NAME__: an interactive terminal course."
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
-    "learn-engine @ git+https://github.com/marks-mentorships/learn_engine@v0.1.0",
+    "learn-engine @ git+https://github.com/marks-mentorships/learn_engine@v0.1.1",
 ]
 
 [project.scripts]

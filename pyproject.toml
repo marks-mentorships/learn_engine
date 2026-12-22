@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "learn-engine"
-version = "0.1.0"
+version = "0.1.1"
 description = "The shared runner behind the marks-mentorships terminal courses."
 readme = "README.md"
 license-files = ["LICENSE"]

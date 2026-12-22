@@ -8,7 +8,7 @@ import pytest
 from learn_engine.scaffold import new_course
 
 ENGINE = Path(__file__).resolve().parent.parent
-GIT_DEPENDENCY = "learn-engine @ git+https://github.com/marks-mentorships/learn_engine@v0.1.0"
+GIT_DEPENDENCY = "learn-engine @ git+https://github.com/marks-mentorships/learn_engine@v0.1.1"
 ARGS = {"name": "Learn X", "slug": "x", "command": "x-learn"}
 
 
