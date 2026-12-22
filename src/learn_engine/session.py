@@ -17,8 +17,8 @@ from learn_engine.quiz import load_topics, render_summary, run_all
 from learn_engine.verifiers import TestResult, VerifyResult
 
 # Every text that comes from course files, a verifier or the learner goes through escape():
-# Rich reads "[/tmp/x]" and "[learn]" as markup.
-console = Console()
+# Rich reads "[/tmp/x]" and "[learn]" as markup. emoji=False: it would also print "root:x:0" with an icon.
+console = Console(emoji=False)
 
 BAR_WIDTH = 50
 
@@ -50,7 +50,7 @@ def show_item(course: Course, item: CurriculumItem, state: dict) -> None:
         title=escape(f"{course.name}  ·  {item.stage_title}"),
         border_style="bright_blue",
     ))
-    skipped = len(state["skipped"])
+    skipped = sum(st.is_skipped(state, i.id) for i in course.items)
     skipped_note = f"  [dim]({skipped} skipped)[/]" if skipped else ""
     console.print(f"Progress: [{bar}]  {done}/{total}{skipped_note}")
 

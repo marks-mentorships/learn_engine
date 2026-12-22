@@ -9,3 +9,4 @@ build/
 # Per-machine learner state: never committed
 progress.txt
 curriculum.html
+certificate.html

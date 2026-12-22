@@ -125,6 +125,18 @@ def test_brackets_in_titles_are_printed_as_written(cli, progress):
         assert "Say hello [learn]" in out and "Start [draft]" in out
 
 
+def test_colons_are_not_turned_into_icons(cli, progress):
+    progress("say_hello", "welcome")
+    tests = [TestResult("passwd", False, "found root:x:0:0")]
+    out = cli("verify", verifiers={"local": verifier(VerifyResult("x", True, tests=tests, extra="extra:x:1"))})
+    assert "found root:x:0:0" in out and "extra:x:1" in out
+
+
+def test_skipped_items_that_were_removed_do_not_count(cli, progress):
+    progress("recap", "welcome", "say_hello", "skipped:removed_item", "skipped:say_hello")
+    assert "(1 skipped)" in cli(keys="q\n")
+
+
 def test_no_icons_in_the_engine():
     files = Path(learn_engine.__file__).parent.rglob("*.py")
     bad = [(f.name, ch) for f in files for ch in f.read_text() if unicodedata.category(ch) == "So"]

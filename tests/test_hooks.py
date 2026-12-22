@@ -44,6 +44,7 @@ def test_run_command(tmp_path):
     assert run_command(["echo", "ok"], cwd=tmp_path) == "ok\n"
     with pytest.raises(RuntimeError, match=r"`sh -c echo no >&2; exit 3` failed: no"):
         run_command(["sh", "-c", "echo no >&2; exit 3"], cwd=tmp_path)
+    assert run_command(["printf", r"\377"], cwd=tmp_path) == "\ufffd"  # output that is not UTF-8
     with pytest.raises(RuntimeError, match="longer than 0.2 seconds"):
         run_command(["sleep", "5"], cwd=tmp_path, timeout=0.2)
 
@@ -118,6 +119,16 @@ def test_a_broken_setup_script_is_reported_and_leaves_no_folder(cli, root, playg
     assert "[/tmp/x] broke" in cli(keys="q\n", playground=True)
     assert not (root / "playground" / "say_hello").exists()
     assert reset_exercise(playground, playground.get_item("say_hello"))[0] is False
+
+
+def test_stopping_setup_with_ctrl_c_leaves_no_half_built_folder(playground, monkeypatch):
+    def interrupted(*args, **kwargs):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr("learn_engine.exercises.subprocess.run", interrupted)
+    with pytest.raises(KeyboardInterrupt):
+        seed_exercise(playground, playground.get_item("say_hello"))
+    assert not (playground.root / "playground" / "say_hello").exists()
 
 
 def test_seeding_never_leaves_the_playground_folder(playground):

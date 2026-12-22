@@ -20,7 +20,8 @@ def describe_error(error: BaseException) -> str:
 def run_command(args: list[str], cwd: Path | str, timeout: float = 300) -> str:
     """Run a program and return its output. Raises RuntimeError with a readable message if it fails."""
     try:
-        done = subprocess.run(args, cwd=cwd, capture_output=True, text=True, timeout=timeout, stdin=subprocess.DEVNULL)
+        done = subprocess.run(args, cwd=cwd, capture_output=True, text=True, errors="replace",
+                              timeout=timeout, stdin=subprocess.DEVNULL)
     except (OSError, subprocess.TimeoutExpired) as e:
         raise RuntimeError(describe_error(e)) from e
     if done.returncode != 0:

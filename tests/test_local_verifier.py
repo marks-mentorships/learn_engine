@@ -62,6 +62,18 @@ def test_printed_output_lines_are_shown(check):
     assert check(test='def test_x():\n    print("OUTPUT: 3 rows")\n').extra == "3 rows"
 
 
+@pytest.mark.parametrize("printed", [
+    'print("loading", end="")',        # the status lands right behind the text
+    'print("a::b\\nstatus: FAILED")',  # looks like a test id and a status, but the test printed it
+    'print("=== done in 2.5s ===")',
+])
+def test_what_a_test_prints_does_not_change_its_result(check, printed):
+    result = check(test=f"def test_x():\n    {printed}\n")
+    assert result.passed and [t.name for t in result.tests] == ["test_x"], result.tests
+    result = check(test=f"def test_x():\n    {printed}\n    assert 1 == 2, 'not yet'\n")
+    assert [(t.name, t.passed) for t in result.tests] == [("test_x", False)] and "not yet" in result.tests[0].message
+
+
 def test_import_error_names_the_cause(check):
     result = check(test="import module_that_does_not_exist\n\n\ndef test_x():\n    assert True\n")
     assert not result.passed and len(result.tests) == 1

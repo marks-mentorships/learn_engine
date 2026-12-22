@@ -87,6 +87,20 @@ def test_root_env_moves_the_content_but_not_the_progress(root, tmp_path, monkeyp
     assert moved.state_file == root / "progress.txt"
 
 
+def test_a_save_that_fails_keeps_the_old_progress(course, progress, monkeypatch):
+    progress("recap", "welcome")
+    before = course.state_file.read_text()
+
+    def disk_full(path, *args, **kwargs):
+        path.touch()
+        raise OSError("No space left on device")
+
+    monkeypatch.setattr("pathlib.Path.write_text", disk_full)
+    with pytest.raises(OSError):
+        course.save_state(course.new_state())
+    assert course.state_file.read_text() == before
+
+
 def test_passing_replaces_a_skip(course):
     state = course.new_state()
     st.mark_skipped(state, "say_hello")

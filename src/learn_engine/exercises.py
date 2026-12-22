@@ -55,13 +55,17 @@ def _run_setup(dst: Path, seed_env) -> None:
     """
     with tempfile.TemporaryDirectory() as home:
         env = {**os.environ, **BASE_SEED_ENV, **seed_env, "HOME": home}
-        env.pop("GIT_DIR", None)
+        for var in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"):
+            env.pop(var, None)
         try:
             done = subprocess.run(["bash", "setup.sh"], cwd=dst, env=env, capture_output=True,
-                                  text=True, stdin=subprocess.DEVNULL, timeout=SETUP_TIMEOUT)
+                                  text=True, errors="replace", stdin=subprocess.DEVNULL, timeout=SETUP_TIMEOUT)
         except (OSError, subprocess.TimeoutExpired) as e:
             shutil.rmtree(dst, ignore_errors=True)
             raise RuntimeError(f"could not set up {dst.name}: {describe_error(e)}") from e
+        except KeyboardInterrupt:  # Ctrl-C: a half-built folder would count as ready next time
+            shutil.rmtree(dst, ignore_errors=True)
+            raise
     if done.returncode != 0:
         shutil.rmtree(dst, ignore_errors=True)
         raise RuntimeError(f"setting up {dst.name} failed (is git installed?):\n{done.stderr.strip()}")

@@ -140,7 +140,7 @@ Paths are free, so lessons can sit in one flat folder or in `stageN/` folders.
 
 **Playground folders.** With `playground=True`, `seed/<id>/` is copied to `playground/<id>/` when the exercise is first shown, and its `setup.sh` runs there and is deleted. The learner's git config is hidden from `setup.sh`. Resetting an exercise builds the folder again and deletes `answers/<id>.txt`. `reset` deletes all of `playground/` and `answers/*.txt`.
 
-**Generated files.** Add `progress.txt`, `curriculum.html`, `playground/` and `answers/*.txt` to the course's `.gitignore`. The curriculum page is written in the course root because its links are relative: on WSL a Windows browser cannot open `file:///home/...` links.
+**Generated files.** Add `progress.txt`, `curriculum.html`, `certificate.html`, `playground/` and `answers/*.txt` to the course's `.gitignore`. The curriculum page is written in the course root because its links are relative: on WSL a Windows browser cannot open `file:///home/...` links.
 
 ## progress.txt
 
@@ -152,7 +152,7 @@ The format is a contract with learners who already have progress: the current it
 
 ## Certificate, doctor and the `learn` command
 
-`<name>-learn certificate` writes `certificate.html` in the course root once every exercise is done and not skipped (`--preview` any time, `--name` to skip the question). The page draws a 1200x627 picture with a Download PNG button. Add `certificate.html` to the course's `.gitignore`.
+`<name>-learn certificate` writes `certificate.html` in the course root once every exercise is done and not skipped (`--preview` any time, `--name` to skip the question). The page draws a 1200x627 picture with a Download PNG button.
 
 `<name>-learn doctor` checks the optional `requires:` block of `curriculum.yaml`:
 
@@ -167,6 +167,14 @@ requires:
 ```
 
 `learn list`, `learn install <slug> [--dir]` and `learn status [--dir]` (also `python -m learn_engine ...`) read the catalogue in `src/learn_engine/courses.yaml`.
+
+## Start a new course
+
+```bash
+uv run learn new-course ../learn_sql --name "Learn SQL" --slug sql --command sql-learn
+```
+
+It writes a runnable one-stage course into a new or empty folder: one lesson, one exercise, a quiz, tests, CI and an authoring guide (`CLAUDE.md`).
 
 ## Work on the engine
 

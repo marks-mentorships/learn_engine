@@ -37,7 +37,10 @@ def write_state(path: Path, state: dict) -> None:
     lines.extend(state.get("done", []))
     lines.extend(f"verified:{v}" for v in state.get("verified", []))
     lines.extend(f"skipped:{v}" for v in state.get("skipped", []))
-    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    # Written aside, then swapped in: stopping the course mid-write must not empty the learner's progress.
+    draft = path.with_suffix(".tmp")
+    draft.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    draft.replace(path)
 
 
 def mark_done(state: dict, item_id: str) -> None:

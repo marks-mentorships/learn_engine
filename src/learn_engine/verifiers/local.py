@@ -5,6 +5,7 @@ The functions are public so a course verifier can run a pytest file as one part 
 
 import ast
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -90,39 +91,42 @@ def collection_error(output: str) -> str:
     return shorten(lines[-1].removeprefix("ERROR: ").strip("= ")) if lines else ""
 
 
+# The status sits right behind whatever the test printed last, so it may follow text without a space.
+_STATUS = re.compile(r"(PASSED|FAILED|ERROR)(?:\s+\[\s*\d+%\])?\s*$")
+_REPORT = re.compile(r"=+ (?:FAILURES|ERRORS|short test summary info) =+$")
+
+
 def parse_pytest_output(output: str) -> tuple[list[TestResult], str | None]:
     """Turn `pytest -v` output into results, plus the text of any `OUTPUT:` lines the tests printed."""
-    results = []
+    found: list[list] = []  # [test name, status or None]
     output_lines = []
-    last_test_name = None
-    messages = _failure_messages(output)
-
-    def failed(name: str) -> TestResult:
-        return TestResult(name=name, passed=False, message=messages.get(name, ""))
-
+    running = True  # False from the first report section on
     for line in output.splitlines():
         if "OUTPUT:" in line:
             output_lines.append(line[line.index("OUTPUT:") + len("OUTPUT:"):].strip())
-        if "::" in line:
-            name = line.split("::")[1].split(" ")[0]
-            last_test_name = name
-            if " PASSED" in line:
-                results.append(TestResult(name=name, passed=True))
-                last_test_name = None
-            elif " FAILED" in line:
-                results.append(failed(name))
-                last_test_name = None
-            elif " ERROR" in line:
-                results.append(TestResult(name=name, passed=False, message=collection_error(output)))
-                last_test_name = None
-        elif line.strip() == "PASSED" and last_test_name:
-            results.append(TestResult(name=last_test_name, passed=True))
-            last_test_name = None
-        elif line.strip() == "FAILED" and last_test_name:
-            results.append(failed(last_test_name))
-            last_test_name = None
-    extra = "\n".join(output_lines) if output_lines else None
-    return results, extra
+        if _REPORT.match(line):
+            running = False
+        if not running:
+            continue
+        inline = None
+        if ".py::" in line and not line.startswith(("FAILED ", "ERROR ")):
+            rest = line.split(".py::", 1)[1]
+            found.append([rest.split("::")[0].split(" ")[0], None])
+            inline = re.match(r"\S+ (PASSED|FAILED|ERROR)", rest)
+        status = _STATUS.search(line) or inline
+        if status and found:
+            found[-1][1] = status[1]  # the last one counts: a test may print such a word itself
+
+    messages = _failure_messages(output)
+    results = []
+    for name, status in found:
+        if status == "PASSED":
+            results.append(TestResult(name=name, passed=True))
+        elif status == "FAILED":
+            results.append(TestResult(name=name, passed=False, message=messages.get(name, "")))
+        elif status == "ERROR":
+            results.append(TestResult(name=name, passed=False, message=collection_error(output)))
+    return results, "\n".join(output_lines) if output_lines else None
 
 
 class LocalVerifier(BaseVerifier):
