@@ -318,6 +318,7 @@ def interactive_session(course: Course) -> None:
         except (KeyboardInterrupt, EOFError):
             console.print("\n\nSee you next time!")
             break
+        state = course.load_state()  # another terminal may have changed the progress while this one waited
 
         if cmd == "q":
             console.print("\nSee you next time!")

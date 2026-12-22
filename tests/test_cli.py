@@ -55,6 +55,20 @@ def test_skip_exercise(cli, root, progress):
     assert "skipped:say_hello" not in saved(root) and "verified:say_hello" in saved(root)
 
 
+def test_progress_made_in_another_terminal_is_kept(cli, root, progress, monkeypatch):
+    progress("say_hello", "welcome")
+
+    def second_terminal_then_next():
+        progress("say_hello", "welcome", "verified:say_hello")
+        keys = iter(["n", "q"])
+        monkeypatch.setattr("builtins.input", lambda: next(keys))
+        return "p"  # an old copy of the progress would be saved here
+
+    monkeypatch.setattr("builtins.input", second_terminal_then_next)
+    cli()
+    assert saved(root) == ["say_hello", "welcome", "verified:say_hello"]
+
+
 def test_unknown_progress_id_does_not_look_like_a_finished_course(cli, progress):
     progress("renamed_item", "welcome")
     out = cli(keys="q\n")
