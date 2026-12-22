@@ -1,0 +1,37 @@
+stages:
+  - id: stage_0
+    title: "Stage 0 — Start [draft]"
+    items:
+      - id: welcome
+        title: "Welcome"
+        type: lesson
+        file: lessons/welcome.html
+      - id: say_hello
+        title: "Say hello [learn]"
+        type: exercise
+        lesson: lessons/welcome.html
+        exercise: exercises/say_hello.py
+        original: originals/say_hello.py
+        test: tests/test_say_hello.py
+        hints: hints/say_hello.md
+        quiz: quiz/stage0.yaml
+        verifier: local
+      - id: recap
+        type: lesson
+        file: lessons/welcome.html
+        quiz: quiz/stage0.yaml
+  - id: stage_1
+    title: "Stage 1 — Files"
+    items:
+      - id: make_report
+        title: "Make a report"
+        type: exercise
+        lesson: lessons/stage1/files.html
+        exercise: exercises/make_report.md
+        original: originals/make_report.md
+        verifier: file
+        file_checks:
+          - {path: work/report.txt, min_bytes: 5}
+      - id: goodbye
+        type: lesson
+        file: lessons/stage1/not_written_yet.html

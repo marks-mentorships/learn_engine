@@ -1,0 +1,225 @@
+"""The commands and the interactive session, driven the way a learner types them."""
+
+import re
+import subprocess
+import unicodedata
+from pathlib import Path
+
+import pytest
+from conftest import SOLVED
+
+import learn_engine
+from learn_engine import BaseVerifier, TestResult, VerifyResult
+
+
+def verifier(result):
+    """A verifier class that returns `result`, or raises it when it is an exception."""
+
+    class Fixed(BaseVerifier):
+        def verify(self, exercise_path):
+            if isinstance(result, BaseException):
+                raise result
+            return result
+
+    return Fixed
+
+
+def saved(root):
+    return (root / "progress.txt").read_text().split("\n\n", 1)[1].split()
+
+
+# --- The session ---
+
+def test_a_whole_course_from_start_to_finish(cli, root):
+    (root / "exercises" / "say_hello.py").write_text(SOLVED)
+    (root / "work").mkdir()
+    (root / "work" / "report.txt").write_text("a report")
+    # welcome: n. say_hello: read, hint, verify, next. recap: next, quit the quiz. make_report: verify, next. goodbye: next.
+    out = cli(keys="\n".join(["n", "l", "h", "v", "n", "n", "q", "v", "n", "n", "q"]) + "\n")
+    assert out.count("Exercise passed") == 2
+    assert "Hint 2" in out and "Time for a quick quiz" in out and "You've completed all exercises!" in out
+    assert saved(root) == ["COMPLETED", "welcome", "say_hello", "recap", "make_report", "goodbye",
+                           "verified:say_hello", "verified:make_report"]
+
+
+def test_skip_exercise(cli, root, progress):
+    progress("say_hello", "welcome")
+    assert "Finish the current exercise first" in cli(keys="n\nq\n")
+    out = cli(keys="s\nn\ns\ny\nq\n", skip_note="Later items need [this].")
+    assert "Cancelled." in out and "Later items need [this]." in out
+    assert saved(root) == ["recap", "welcome", "say_hello", "skipped:say_hello"]
+    assert "(1 skipped)" in cli(keys="p\nn\nq\n")  # back on a skipped exercise, n moves on
+    assert "Skip" in cli("list")
+    (root / "exercises" / "say_hello.py").write_text(SOLVED)
+    cli(keys="p\nv\nq\n")  # passing it later clears the skip
+    assert "skipped:say_hello" not in saved(root) and "verified:say_hello" in saved(root)
+
+
+def test_unknown_progress_id_does_not_look_like_a_finished_course(cli, progress):
+    progress("renamed_item", "welcome")
+    out = cli(keys="q\n")
+    assert "completed all exercises" not in out and "Say hello" in out
+    for command in ("verify", "hint", "reset-exercise"):
+        progress("renamed_item", "welcome")
+        assert "All done" not in cli(command)
+
+
+def test_finished_learner_is_shown_a_new_item(cli, progress):
+    progress("COMPLETED", "welcome", "say_hello", "recap", "make_report")
+    out = cli(keys="q\n")
+    assert "completed all exercises" not in out and "Goodbye" in out
+
+
+def test_completion_screen_reviews_and_resets(cli, root, progress):
+    everything = ["welcome", "say_hello", "recap", "make_report", "goodbye"]
+    progress("COMPLETED", *everything)
+    assert "Unknown command: '[/]'" in cli(keys="[/]\np\nq\n")
+    assert saved(root)[0] == "goodbye"
+    progress("COMPLETED", *everything)
+    cli(keys="r\nn\nr\ny\nq\n")
+    assert saved(root) == ["welcome"]
+
+
+def test_reset_progress_key_asks_first(cli, root, progress):
+    progress("recap", "welcome", "say_hello")
+    cli(keys="r\nn\nq\n")
+    assert saved(root)[0] == "recap"
+    cli(keys="r\ny\nq\n")
+    assert saved(root) == ["welcome"]
+
+
+def test_end_of_input_leaves_quietly(cli):
+    assert "See you next time!" in cli(keys="")
+
+
+def test_go_jumps_by_position_or_id(cli, root):
+    cli("--go", "4", keys="q\n")
+    assert saved(root)[0] == "make_report"
+    cli("--go", "recap", keys="q\n")
+    assert saved(root)[0] == "recap"
+    for bad in ("0", "99", "[/tmp/x]"):
+        assert f"No lesson at '{bad}'" in cli("--go", bad, exit_code=1)
+
+
+def test_progress_is_saved_before_the_stage_quiz(cli, root, progress):
+    progress("recap", "welcome", "say_hello")
+    (root / "quiz" / "stage0.yaml").write_text("questions: [{id: broken}]")
+    cli(keys="n\n", exit_code=1)
+    assert saved(root)[0] == "make_report"
+
+
+# --- Printing ---
+
+def test_brackets_in_verifier_text_are_printed_as_written(cli, progress):
+    progress("say_hello", "welcome")
+    tests = [TestResult("rule [/tmp/x]", False, "missing [/tmp/x] and [learn]")]
+    out = cli("verify", verifiers={"local": verifier(VerifyResult("x", True, tests=tests, extra="extra [/b]"))})
+    assert "rule [/tmp/x] — missing [/tmp/x] and [learn]" in out and "extra [/b]" in out
+    out = cli("verify", verifiers={"local": verifier(VerifyResult("x", False, "bad [/tmp/x] token"))})
+    assert "bad [/tmp/x] token" in out
+
+
+def test_brackets_in_titles_are_printed_as_written(cli, progress):
+    progress("say_hello", "welcome")
+    for out in (cli("list"), cli(keys="q\n")):
+        assert "Say hello [learn]" in out and "Start [draft]" in out
+
+
+def test_no_icons_in_the_engine():
+    files = Path(learn_engine.__file__).parent.rglob("*.py")
+    bad = [(f.name, ch) for f in files for ch in f.read_text() if unicodedata.category(ch) == "So"]
+    assert not bad, f"icons found: {bad[:10]}"
+
+
+# --- Verifying ---
+
+@pytest.mark.parametrize(("error", "shown"), [
+    (FileNotFoundError(2, "No such file", "dbt"), "`dbt` was not found. Install it, or check that it is on your PATH."),
+    (subprocess.TimeoutExpired(["dbt", "run"], 60), "`dbt run` took longer than 60 seconds"),
+    (KeyError("[/x]"), "KeyError: '[/x]'"),
+    (SystemExit(1), "SystemExit: 1"),
+])
+def test_a_verifier_that_raises_is_a_failed_check(cli, progress, error, shown):
+    progress("say_hello", "welcome")
+    out = cli("verify", verifiers={"local": verifier(error)})
+    assert "FAIL check could not run" in out and shown in out
+
+
+def test_a_verifier_name_the_course_does_not_have_is_a_failed_check(cli, root, progress):
+    path = root / "curriculum.yaml"
+    path.write_text(path.read_text().replace("verifier: local", "verifier: locale"))
+    progress("say_hello", "welcome")
+    out = cli("verify")
+    assert "names a verifier 'locale'" in out and "file, local" in out
+
+
+def test_no_results_shows_the_verifiers_reason(cli, root, progress):
+    progress("say_hello", "welcome")
+    out = cli("verify", verifiers={"local": verifier(VerifyResult("x", True, "No rules for this item"))})
+    assert "No tests were collected. No rules for this item" in out
+    assert "verified:say_hello" not in saved(root)
+
+
+def test_a_lesson_with_a_verifier_can_be_verified(cli, root, progress):
+    path = root / "curriculum.yaml"
+    path.write_text(path.read_text().replace("      - id: welcome\n", "      - id: welcome\n        verifier: ok\n"))
+    out = cli("verify", verifiers={"ok": verifier(VerifyResult("x", True, tests=[TestResult("t", True)]))})
+    assert "Exercise passed" in out and "verified:welcome" in saved(root)
+
+
+# --- Resetting ---
+
+def test_reset_asks_and_changes_nothing_when_declined(cli, root, progress):
+    progress("recap", "welcome", "say_hello")
+    (root / "exercises" / "say_hello.py").write_text(SOLVED)
+    steps = []
+    settings = {"hooks": learn_engine.Hooks(reset_steps=[lambda c, yes: steps.append(yes)]),
+                "reset_warning": "It also deletes [work]."}
+    assert "It also deletes [work]." in cli("reset", keys="n\n", **settings)
+    cli("reset", keys="", exit_code=1, **settings)  # no terminal to answer
+    assert (root / "exercises" / "say_hello.py").read_text() == SOLVED
+    assert saved(root)[0] == "recap" and steps == []
+
+    cli("reset", keys="y\n", **settings)
+    cli("reset", "--yes", **settings)
+    assert (root / "exercises" / "say_hello.py").read_text() == (root / "originals" / "say_hello.py").read_text()
+    assert saved(root) == ["welcome"] and steps == [False, True]
+
+
+@pytest.mark.parametrize("command", ["reset-exercise", None])
+def test_resetting_an_exercise_clears_the_verified_mark(cli, root, progress, command):
+    progress("say_hello", "welcome", "verified:say_hello")
+    (root / "exercises" / "say_hello.py").write_text(SOLVED)
+    cli(command) if command else cli(keys="x\nq\n")
+    assert (root / "exercises" / "say_hello.py").read_text() != SOLVED
+    assert "verified:say_hello" not in saved(root)
+
+
+def test_a_failed_reset_keeps_the_verified_mark(cli, root, progress):
+    progress("say_hello", "welcome", "verified:say_hello")
+    (root / "originals" / "say_hello.py").unlink()
+    assert "Original file not found" in cli("reset-exercise")
+    assert "verified:say_hello" in saved(root)
+
+
+def test_reset_progress_leaves_files_alone(cli, root, progress):
+    progress("recap", "welcome")
+    (root / "exercises" / "say_hello.py").write_text(SOLVED)
+    cli("reset-progress")
+    assert saved(root) == ["welcome"] and (root / "exercises" / "say_hello.py").read_text() == SOLVED
+
+
+# --- The curriculum page ---
+
+def test_curriculum_page_links_are_relative_and_resolve(cli, root, opened, progress):
+    progress("say_hello", "welcome")
+    cli("curriculum", cover="images/cover.png")
+    page = (root / "curriculum.html").read_text(encoding="utf-8")
+    assert "file://" not in page
+    refs = [a or b for a, b in re.findall(r'(?:href|src)="([^"]+)"|url\("([^"]+)"\)', page)]
+    assert "images/cover.png" in refs and len(refs) == 6  # font, cover, 4 lessons
+    for ref in refs:
+        assert (root / ref).exists(), ref
+    assert '<li class="here"><span class="pos">2</span>' in page and page.count("you are here") == 1
+    assert '<span class="missing">Goodbye</span>' in page
+    assert opened == [(root / "curriculum.html").as_uri()]

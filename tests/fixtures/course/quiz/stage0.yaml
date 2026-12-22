@@ -1,0 +1,22 @@
+topic: first_steps
+questions:
+  - id: q1
+    type: multiple_choice
+    difficulty: easy
+    prompt: "Which one clears [/tmp/x]?"
+    options:
+      a: "rm [/tmp/x]"
+      b: "ls [learn]"
+      c: "cd"
+      d: "pwd"
+    answer: a
+    explanation: "Only option a deletes. Options b, c and d change nothing."
+    related_item: welcome
+  - id: q2
+    type: multiple_choice
+    prompt: "True or false?"
+    options:
+      a: "True"
+      b: "False"
+    answer: b
+    related_item: say_hello
