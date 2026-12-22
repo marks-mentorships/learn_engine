@@ -72,7 +72,7 @@ def status(directory: Path = typer.Option(Path("."), "--dir", help="Folder that 
     if not root.is_dir():
         typer.echo(f"{root} is not a folder.")
         raise typer.Exit(1)
-    folders = [f for f in [root, *sorted(root.iterdir())] if (f / "curriculum.yaml").is_file()]
+    folders = [f for f in [root, *sorted(root.iterdir())] if os.path.isfile(f / "curriculum.yaml")]  # False, not a crash, when locked
     if not folders:
         typer.echo(f"No courses found in {root}.")
     for folder in folders:

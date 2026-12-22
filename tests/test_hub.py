@@ -85,7 +85,11 @@ def test_status(tmp_path, root, monkeypatch):
     (home / "learn_b" / ".spark-learn").mkdir()
     (home / "learn_b" / ".spark-learn" / "progress.txt").write_text(f"x\n{first}\nskipped:{first}\n")
     total = len(hub.load_curriculum(home / "learn_a"))
-    out = learn("status", "--dir", home)
+    (home / "locked").mkdir(mode=0)
+    try:
+        out = learn("status", "--dir", home)
+    finally:
+        (home / "locked").chmod(0o700)
     assert f"learn_a: 0/{total} done" in out
     assert f"learn_b: 1/{total} done (1 skipped)" in out
     assert "broken: could not read this course" in out
