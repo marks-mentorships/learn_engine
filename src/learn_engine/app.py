@@ -127,9 +127,11 @@ def run(
     certificate.register(app, course)
     doctor.register(app, course)
 
-    @app.command()
-    def reset(yes: bool = typer.Option(False, "--yes", "-y", help="Do not ask before deleting your work.")) -> None:
-        """Reset progress and put every exercise back to its starting files."""
+    # --yes also answers the questions of the course's reset steps, so the help has to name what those delete.
+    @app.command(help=f"Reset progress and put every exercise back to its starting files. {escape(reset_warning)}".strip())
+    def reset(
+        yes: bool = typer.Option(False, "--yes", "-y", help="Answer yes to every question, also the course's own."),
+    ) -> None:
         if not yes:
             files = "the playground/ and answers/ folders" if playground else "every exercise file"
             console.print(f"This deletes your progress and your work in {files}.")

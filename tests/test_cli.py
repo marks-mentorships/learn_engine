@@ -198,6 +198,11 @@ def test_reset_asks_and_changes_nothing_when_declined(cli, root, progress):
     assert saved(root) == ["welcome"] and steps == [False, True]
 
 
+def test_reset_help_says_what_the_course_steps_delete(cli):
+    text = " ".join(cli("reset", "--help", reset_warning="It also drops [your] database.").split())
+    assert "It also drops [your] database." in text and "Answer yes to every question" in text
+
+
 @pytest.mark.parametrize("command", ["reset-exercise", None])
 def test_resetting_an_exercise_clears_the_verified_mark(cli, root, progress, command):
     progress("say_hello", "welcome", "verified:say_hello")
