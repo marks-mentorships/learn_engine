@@ -35,7 +35,9 @@ def test_new_course_installs_and_passes_ci(tmp_path):
     course = new_course(tmp_path / "course", **ARGS)
     created = files(course)
     assert {".gitignore", ".github/workflows/ci.yml"} <= created
-    assert not any("__COURSE_NAME__" in p.read_text() for p in course.rglob("*.md"))
+    for path in created:
+        text = (course / path).read_text()
+        assert not any(left in text for left in ("COURSE_NAME", "__COMMAND__", "__REPO__")), path
 
     # The v0.1.0 tag may not exist yet: install the engine from this checkout instead.
     pyproject = course / "pyproject.toml"
@@ -49,6 +51,11 @@ def test_new_course_installs_and_passes_ci(tmp_path):
 
     # uv caches local builds by pyproject.toml only, so force a rebuild from the current source.
     run("sync", "--refresh-package", "learn-engine", "--reinstall-package", "learn-engine")
+    # The shipped lesson page matches its source, and the build script works in a new course.
+    page = course / "lessons/stage0/welcome.html"
+    shipped = page.read_text()
+    run("run", "python", "build_lessons.py")
+    assert page.read_text() == shipped
     run("run", "pytest", "-q", "tests")
     run("run", "python", "-m", "learn_engine", "lint", ".")
     # The installed (non-editable) engine must carry the whole template.
