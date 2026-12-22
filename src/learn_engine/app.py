@@ -6,11 +6,12 @@ from pathlib import Path
 import typer
 from rich.markup import escape
 
-from learn_engine import session
+from learn_engine import certificate, doctor, session
 from learn_engine.commands import describe_error
 from learn_engine.course import Course, Hooks
 from learn_engine.curriculum import CurriculumItem
 from learn_engine.exercises import reset_all_exercises
+from learn_engine.lint import run_lint
 from learn_engine.session import console
 from learn_engine.verifiers import BaseVerifier
 
@@ -117,6 +118,14 @@ def run(
     def quiz() -> None:
         """Run a quiz on all exercises."""
         session.action_quiz(course)
+
+    @app.command()
+    def lint() -> None:
+        """Check the course's files for mistakes."""
+        raise typer.Exit(run_lint(course.root, course.verifiers))
+
+    certificate.register(app, course)
+    doctor.register(app, course)
 
     @app.command()
     def reset(yes: bool = typer.Option(False, "--yes", "-y", help="Do not ask before deleting your work.")) -> None:

@@ -1,0 +1,101 @@
+# The course catalogue behind `learn list`, `learn install` and certificate titles.
+courses:
+  - slug: learn_terminal
+    title: Learn Terminal
+    command: terminal-learn
+    description: The terminal from cd and ls to PATH, Git and SSH keys.
+    visibility: public
+    url: https://github.com/marks-mentorships/learn_terminal
+  - slug: learn_git_github
+    title: Learn Git and GitHub
+    command: git-learn
+    description: Git and GitHub from git init to pull requests, rebasing and Actions.
+    visibility: public
+    url: https://github.com/marks-mentorships/learn_git_github
+  - slug: learn_dbt
+    title: Learn dbt
+    command: dbt-learn
+    description: dbt models and tests against a local DuckDB warehouse.
+    visibility: private
+  - slug: learn_airflow
+    title: Learn Airflow
+    command: airflow-learn
+    description: Apache Airflow from your first DAG to production patterns.
+    visibility: private
+  - slug: learn_spark
+    title: Learn Spark
+    command: spark-learn
+    description: Apache Spark exercises on a local Docker cluster.
+    visibility: private
+  - slug: learn_snowflake
+    title: Learn Snowflake
+    command: snowflake-learn
+    description: Snowflake SQL checked against your own trial account.
+    visibility: public
+    url: https://github.com/marks-mentorships/learn_snowflake
+  - slug: learn_ai_agents
+    title: Learn AI Agents
+    command: ai-agents-learn
+    description: Use coding agents on data and build a small one yourself.
+    visibility: public
+    url: https://github.com/marks-mentorships/learn_ai_agents
+  - slug: learn_sql
+    title: Learn SQL
+    command: sql-learn
+    description: SQL from your first SELECT to window functions, on DuckDB.
+    visibility: public
+    url: https://github.com/marks-mentorships/learn_sql
+  - slug: learn_python
+    title: Learn Python
+    command: python-learn
+    description: Python for data work, starting from the basics.
+    visibility: public
+    url: https://github.com/marks-mentorships/learn_python
+  - slug: learn_docker
+    title: Learn Docker
+    command: docker-learn
+    description: Images, containers and Compose for data projects.
+    visibility: public
+    url: https://github.com/marks-mentorships/learn_docker
+  - slug: learn_ingestion
+    title: Learn Ingestion
+    command: ingestion-learn
+    description: Load data from files and APIs into a warehouse.
+    visibility: public
+    url: https://github.com/marks-mentorships/learn_ingestion
+  - slug: learn_data_modeling
+    title: Learn Data Modeling
+    command: data-modeling-learn
+    description: Facts, dimensions and how to shape warehouse tables.
+    visibility: public
+    url: https://github.com/marks-mentorships/learn_data_modeling
+  - slug: learn_dashboards
+    title: Learn Dashboards
+    command: dashboards-learn
+    description: Turn modeled data into dashboards people can read.
+    visibility: public
+    url: https://github.com/marks-mentorships/learn_dashboards
+  - slug: learn_capstone
+    title: Learn Capstone
+    command: capstone-learn
+    description: Build one data pipeline from source to dashboard.
+    visibility: public
+    url: https://github.com/marks-mentorships/learn_capstone
+  - slug: learn_streaming
+    title: Learn Streaming
+    command: streaming-learn
+    description: Process events as they arrive.
+    visibility: public
+    url: https://github.com/marks-mentorships/learn_streaming
+  - slug: learn_terraform
+    title: Learn Terraform
+    command: terraform-learn
+    description: Describe infrastructure as code with Terraform.
+    visibility: public
+    url: https://github.com/marks-mentorships/learn_terraform
+  - slug: learn_cicd
+    title: Learn CI/CD
+    command: cicd-learn
+    description: Test and ship data projects automatically.
+    visibility: public
+    url: https://github.com/marks-mentorships/learn_cicd

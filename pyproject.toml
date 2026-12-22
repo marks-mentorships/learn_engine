@@ -17,6 +17,12 @@ dependencies = [
     "markdown>=3.0",
 ]
 
+[project.scripts]
+learn = "learn_engine.__main__:app"
+
+[tool.setuptools.package-data]
+learn_engine = ["courses.yaml", "template/**/*"]
+
 [tool.setuptools.packages.find]
 where = ["src"]
 

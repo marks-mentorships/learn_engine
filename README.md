@@ -146,6 +146,28 @@ Paths are free, so lessons can sit in one flat folder or in `stageN/` folders.
 
 The format is a contract with learners who already have progress: the current item id (or `COMPLETED`), then finished ids, `verified:<id>` and `skipped:<id>` lines. If the current id no longer exists, the learner continues after the item they finished last, or at the first unfinished one when nothing follows it. A learner who finished the course continues with items added after their last one.
 
+## Lint a course
+
+`<name>-learn lint`, or `python -m learn_engine lint <course_root>`. It reports missing and unused files, duplicate ids, stages without a quiz and quiz mistakes, and exits 1 on any error. Only the course command can tell whether a custom verifier is registered.
+
+## Certificate, doctor and the `learn` command
+
+`<name>-learn certificate` writes `certificate.html` in the course root once every exercise is done and not skipped (`--preview` any time, `--name` to skip the question). The page draws a 1200x627 picture with a Download PNG button. Add `certificate.html` to the course's `.gitignore`.
+
+`<name>-learn doctor` checks the optional `requires:` block of `curriculum.yaml`:
+
+```yaml
+requires:
+  python: "3.11"        # minimum, quoted
+  uv: true
+  docker: true          # installed and running
+  ports: [8080]         # free
+  commands: [git, gh]   # on PATH
+  env: [API_KEY]        # set; values are never printed
+```
+
+`learn list`, `learn install <slug> [--dir]` and `learn status [--dir]` (also `python -m learn_engine ...`) read the catalogue in `src/learn_engine/courses.yaml`.
+
 ## Work on the engine
 
 ```bash
