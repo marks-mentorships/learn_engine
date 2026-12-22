@@ -148,6 +148,10 @@ class LocalVerifier(BaseVerifier):
         self.timeout = timeout
 
     def verify(self, exercise_path: str) -> VerifyResult:
+        if not Path(exercise_path).is_file():
+            missing = f"Exercise file not found: {exercise_path}. Press x to restore it."
+            return VerifyResult(exercise_path, True, tests=[TestResult("exercise_file", False, missing)])
+
         syntax_ok, syntax_error = check_syntax(exercise_path)
         if not syntax_ok:
             return VerifyResult(exercise_path, False, syntax_error)

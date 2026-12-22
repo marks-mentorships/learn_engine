@@ -223,4 +223,5 @@ def test_unreadable_exercise_fails_instead_of_raising(check, root):
 def test_missing_exercise_fails_instead_of_raising(check, root):
     (root / "exercises" / "say_hello.py").unlink()
     result = check(exercise=None)
-    assert not result.syntax_ok and "Could not read" in result.syntax_error
+    assert not result.passed and result.syntax_ok
+    assert "Press x to restore it" in result.failed_tests[0].message
