@@ -1,0 +1,29 @@
+# Every lesson and exercise in the __COMMAND__ course. See CLAUDE.md.
+# Never rename an id: progress.txt stores it.
+
+# What the learner's computer needs.
+requires:
+  python: "3.10"
+  uv: true
+  docker: false
+  ports: []
+
+stages:
+  - id: stage_0_setup
+    title: "Stage 0 — Setup"
+    items:
+      - id: welcome
+        title: "Welcome"
+        type: lesson
+        file: lessons/stage0/welcome.html
+
+      - id: greeting
+        title: "Your first exercise"
+        type: exercise
+        lesson:   lessons/stage0/welcome.html
+        exercise: exercises/stage0/greeting.py
+        original: originals/stage0/greeting.py
+        test:     checks/stage0/test_greeting.py
+        hints:    hints/stage0/greeting.md
+        verifier: local
+        quiz:     quiz/stage0.yaml

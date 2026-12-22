@@ -1,0 +1,58 @@
+topic: getting_started
+questions:
+  - id: stage0_q1
+    type: multiple_choice
+    prompt: "Which key checks your exercise?"
+    options: {a: "v", b: "n", c: "h", d: "l"}
+    answer: a
+    explanation: "`v` runs the checks on your file."
+    related_item: greeting
+  - id: stage0_q2
+    type: multiple_choice
+    prompt: "What does `double(4)` return if `double` returns `number * 2`?"
+    options: {a: "4", b: "8", c: "6", d: "44"}
+    answer: b
+    explanation: "4 times 2 is 8."
+    related_item: welcome
+  - id: stage0_q3
+    type: multiple_choice
+    prompt: "Which word starts a function definition in Python?"
+    options: {a: "func", b: "function", c: "def", d: "let"}
+    answer: c
+    explanation: "Python uses `def`."
+    related_item: welcome
+  - id: stage0_q4
+    type: multiple_choice
+    prompt: "Which word gives a value back to the caller?"
+    options: {a: "print", b: "give", c: "output", d: "return"}
+    answer: d
+    explanation: "`return` gives the value back. `print` only shows text."
+    related_item: welcome
+  - id: stage0_q5
+    type: multiple_choice
+    prompt: "What does the `f` before a string do?"
+    options: {a: "Fills in the values written in braces", b: "Formats the file the string is in", c: "Marks the string as final, so it cannot change", d: "Forces the text into capital letters"}
+    answer: a
+    explanation: "An f-string replaces `{name}` with the value of `name`."
+    related_item: greeting
+  - id: stage0_q6
+    type: multiple_choice
+    prompt: "Which key opens the lesson page?"
+    options: {a: "o", b: "l", c: "r", d: "p"}
+    answer: b
+    explanation: "`l` opens the lesson in your browser."
+    related_item: welcome
+  - id: stage0_q7
+    type: multiple_choice
+    prompt: "What does a function without a `return` line give back?"
+    options: {a: "An empty string", b: "The number zero", c: "None", d: "The last value it used"}
+    answer: c
+    explanation: "Python returns `None` when nothing else is returned."
+    related_item: greeting
+  - id: stage0_q8
+    type: multiple_choice
+    prompt: "Which key shows a hint?"
+    options: {a: "?", b: "t", c: "v", d: "h"}
+    answer: d
+    explanation: "`h` shows the hints one at a time."
+    related_item: greeting

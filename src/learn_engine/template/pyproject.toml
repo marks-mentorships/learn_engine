@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "__COMMAND__"
+version = "0.1.0"
+description = "__COURSE_NAME__: an interactive terminal course."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "learn-engine @ git+https://github.com/marks-mentorships/learn_engine@v0.1.0",
+]
+
+[project.scripts]
+__COMMAND__ = "cli.main:app"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["cli*", "verifier*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
