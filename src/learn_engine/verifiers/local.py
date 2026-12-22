@@ -93,7 +93,11 @@ def collection_error(output: str) -> str:
 
 # The status sits right behind whatever the test printed last, so it may follow text without a space.
 _STATUS = re.compile(r"(PASSED|FAILED|ERROR)(?:\s+\[\s*\d+%\])?\s*$")
-_REPORT = re.compile(r"=+ (?:FAILURES|ERRORS|short test summary info) =+$")
+# The first line after the tests: a report section, or the final count when everything passed (stderr follows it).
+_REPORT = re.compile(
+    r"=+ (?:FAILURES|ERRORS|warnings summary.*|short test summary info|no tests ran in .*"
+    r"|\d+ (?:passed|failed|errors?|skipped|deselected|xfailed|xpassed|warnings?)\b.* in [\d.]+s.*) =+$"
+)
 
 
 def parse_pytest_output(output: str) -> tuple[list[TestResult], str | None]:

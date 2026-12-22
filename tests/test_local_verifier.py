@@ -66,6 +66,7 @@ def test_printed_output_lines_are_shown(check):
     'print("loading", end="")',        # the status lands right behind the text
     'print("a::b\\nstatus: FAILED")',  # looks like a test id and a status, but the test printed it
     'print("=== done in 2.5s ===")',
+    'import sys; print("job state: FAILED", file=sys.stderr)',  # stderr comes after the whole report
 ])
 def test_what_a_test_prints_does_not_change_its_result(check, printed):
     result = check(test=f"def test_x():\n    {printed}\n")
