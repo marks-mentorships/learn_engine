@@ -162,7 +162,8 @@ class LocalVerifier(BaseVerifier):
 
         def broken(message: str) -> TestResult:
             if self.container:
-                message += f" Is Docker running, and is the container `{self.container}` up?"
+                message = (f"{message.rstrip('.')}. Is Docker running, and is the container `{self.container}` up? "
+                           "Try: docker compose up -d")
             return TestResult("tests", False, message)
 
         try:
@@ -172,7 +173,7 @@ class LocalVerifier(BaseVerifier):
             message = f"The tests took longer than {self.timeout:g} seconds and were stopped. Is there an endless loop?"
             return VerifyResult(exercise_path, True, tests=[TestResult("tests", False, message)])
         except OSError as e:
-            return VerifyResult(exercise_path, True, tests=[TestResult("tests", False, describe_error(e))])
+            return VerifyResult(exercise_path, True, tests=[broken(describe_error(e))])
 
         tests, extra = parse_pytest_output(output)
         detail = collection_error(output)

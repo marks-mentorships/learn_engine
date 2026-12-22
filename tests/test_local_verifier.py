@@ -225,3 +225,17 @@ def test_missing_exercise_fails_instead_of_raising(check, root):
     result = check(exercise=None)
     assert not result.passed and result.syntax_ok
     assert "Press x to restore it" in result.failed_tests[0].message
+
+
+@pytest.mark.parametrize("error", [FileNotFoundError(2, "No such file", "docker"), None])
+def test_container_failure_says_to_start_it(tmp_path, monkeypatch, error):
+    def run(*args, **kwargs):
+        if error:
+            raise error
+        return subprocess.CompletedProcess(args, 1, "Error: No such container: box", "")
+
+    (tmp_path / "a.py").write_text("x = 1\n")
+    (tmp_path / "curriculum.yaml").write_text("stages: [{items: [{exercise: a.py, test: t.py}]}]\n")
+    monkeypatch.setattr(subprocess, "run", run)
+    message = LocalVerifier(tmp_path, container="box").verify(str(tmp_path / "a.py")).failed_tests[0].message
+    assert ". Is Docker running" in message and message.endswith("Try: docker compose up -d")
