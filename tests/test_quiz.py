@@ -75,6 +75,29 @@ def test_skip_and_quit(course, topic):
     assert len(results) == 1 and results[0].quit
 
 
+@pytest.mark.parametrize("typo", ["", "x", "ab", "1"])
+def test_an_answer_that_is_not_an_option_is_asked_again(course, topic, typo):
+    typed = []
+
+    def typo_then_right(q):
+        typed.append(q.id)
+        return typo if typed.count(q.id) == 1 else right_letter(q)
+
+    results, text = play(course, [topic], typo_then_right)
+    assert (results[0].correct, results[0].total) == (2, 2) and len(typed) == 4
+    assert "Type one of: a/b/c/d, s or q." in text
+
+
+def test_the_prompt_says_to_press_enter(course, topic):
+    assert "then Enter" in play(course, [topic], right_letter)[1]
+
+
+def test_the_summary_names_missed_questions_by_their_text(course, topic):
+    _, text = play(course, [topic], lambda q: next(x for x in shown_options(q) if x != right_letter(q)))
+    review = text.split("Review these lessons")[1]
+    assert "Which one clears [/tmp/x]?" in review and "q1" not in review
+
+
 def test_option_order_is_fixed_per_question_and_spreads_the_right_answer():
     questions = [Question(f"q{i}", "?", "b", dict(a="1", b="2", c="3", d="4")) for i in range(200)]
     assert [shown_options(q) for q in questions] == [shown_options(q) for q in questions]

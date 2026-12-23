@@ -172,15 +172,21 @@ def run_topic(
     result = TopicResult(topic=topic)
     for i, q in enumerate(questions, 1):
         _render_question(console, q, i, len(questions), topic.title)
-        console.print(f"Answer ({'/'.join(shown_options(q))}) · [bold]s[/]:skip  [bold]q[/]:quit ? ", end="")
-        try:
-            raw = input_fn().strip().lower()
-        except (EOFError, KeyboardInterrupt):
-            raw = "q"
+        letters = shown_options(q)
+        choices = "/".join(letters)
+        raw = None
+        while raw not in {*letters, "s", "q"}:
+            if raw is not None:
+                console.print(f"[yellow]Type one of: {choices}, s or q.[/]")
+            console.print(f"Answer ({choices}) · [bold]s[/]:skip  [bold]q[/]:quit, then Enter ? ", end="")
+            try:
+                raw = input_fn().strip().lower()
+            except (EOFError, KeyboardInterrupt):
+                raw = "q"
         if raw == "q":
             result.quit = True
             break
-        if raw in {"s", ""}:
+        if raw == "s":
             result.outcomes.append(AnswerOutcome(q.id, topic.key, correct=False, skipped=True))
             console.print("[yellow]Skipped.[/]")
             continue
@@ -231,4 +237,4 @@ def render_summary(console: Console, course: Course, results: list[TopicResult])
         for q in (q for q in r.topic.questions if q.id in r.failed_ids):
             item = course.get_item(q.related_item)
             path = (item.lesson_path if item else None) or q.related_item
-            console.print(f"  [red]•[/] {escape(q.id)}  →  [cyan]{escape(str(path))}[/]")
+            console.print(f"  [red]•[/] {escape(' '.join(q.prompt.split()))}  →  [cyan]{escape(str(path))}[/]")
