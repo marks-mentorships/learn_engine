@@ -10,7 +10,7 @@ Words used here are defined in [GLOSSARY.md](GLOSSARY.md). Why it is a git depen
 
 ```toml
 dependencies = [
-    "learn-engine @ git+https://github.com/marks-mentorships/learn_engine@v0.1.1",
+    "learn-engine @ git+https://github.com/marks-mentorships/learn_engine@v0.1.2",
 ]
 
 [project.scripts]
