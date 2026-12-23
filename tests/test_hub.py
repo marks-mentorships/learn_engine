@@ -1,3 +1,4 @@
+import os
 import shutil
 
 import pytest
@@ -6,6 +7,9 @@ from typer.testing import CliRunner
 from learn_engine import hub
 from learn_engine.__main__ import app
 from learn_engine.catalogue import load_catalogue
+
+
+PRIVATE = ("dbt", "airflow", "spark", "snowflake", "streaming", "terraform", "cicd", "ai_agents", "capstone")
 
 
 def learn(*args, exit_code=0):
@@ -33,7 +37,7 @@ def test_catalogue():
     courses = load_catalogue()
     assert len(courses) == 17 == len({c["slug"] for c in courses})
     private = {c["slug"] for c in courses if c["visibility"] == "private"}
-    assert private == {"learn_dbt", "learn_airflow", "learn_spark"}
+    assert private == {"learn_" + name for name in PRIVATE}
     assert all(("url" in c) == (c["slug"] not in private) for c in courses)
     assert next(c["command"] for c in courses if c["slug"] == "learn_data_modeling") == "modeling-learn"
     out = learn("list")
@@ -50,10 +54,35 @@ def test_install(tmp_path, calls):
     assert "uv run sql-learn" in out
 
 
-@pytest.mark.parametrize("slug, message", [("learn_dbt", "ask Mark for access"), ("nope", "No course called")])
-def test_install_refuses(tmp_path, calls, slug, message):
-    assert message in learn("install", slug, "--dir", tmp_path, exit_code=1)
+def test_install_refuses_an_unknown_course(tmp_path, calls):
+    assert "No course called" in learn("install", "nope", "--dir", tmp_path, exit_code=1)
     assert not calls
+
+
+def test_install_private_course_with_access(tmp_path, calls):
+    slug, target = "learn_dbt", tmp_path.resolve() / "learn_dbt"
+    out = learn("install", slug, "--dir", tmp_path)
+    assert calls == [
+        (["git", "clone", f"https://github.com/marks-mentorships/{slug}", str(target)], target.parent),
+        (["uv", "sync"], target),
+    ]
+    assert "uv run dbt-learn" in out and "Ask Mark" not in out
+
+
+def test_install_private_course_without_access(tmp_path, monkeypatch, calls):
+    clone = hub.run_command
+
+    def fail_clone(args, cwd, timeout):
+        clone(args, cwd, timeout)  # leaves a half-made folder
+        assert os.environ["GIT_TERMINAL_PROMPT"] == "0"
+        raise RuntimeError("`git clone` failed: fatal: could not read Username")
+
+    monkeypatch.setattr(hub, "run_command", fail_clone)
+    out = learn("install", "learn_cicd", "--dir", tmp_path, exit_code=1)
+    assert len(calls) == 1 and not (tmp_path / "learn_cicd").exists()
+    assert "could not read Username" in out and "Learn CI/CD is private" in out
+    assert "https://markmentorship.com/?stuck=Access%20to%20Learn%20CI/CD.%20My%20GitHub%3A%20#note" in out
+    assert "gh auth login" in out
 
 
 def test_install_leaves_an_existing_folder_alone(tmp_path, calls):
