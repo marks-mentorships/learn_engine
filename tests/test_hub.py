@@ -35,6 +35,7 @@ def test_catalogue():
     private = {c["slug"] for c in courses if c["visibility"] == "private"}
     assert private == {"learn_dbt", "learn_airflow", "learn_spark"}
     assert all(("url" in c) == (c["slug"] not in private) for c in courses)
+    assert next(c["command"] for c in courses if c["slug"] == "learn_data_modeling") == "modeling-learn"
     out = learn("list")
     assert "learn_cicd" in out and "github.com/marks-mentorships/learn_dbt" not in out
 

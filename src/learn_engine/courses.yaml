@@ -65,7 +65,7 @@ courses:
     url: https://github.com/marks-mentorships/learn_ingestion
   - slug: learn_data_modeling
     title: Learn Data Modeling
-    command: data-modeling-learn
+    command: modeling-learn
     description: Facts, dimensions and how to shape warehouse tables.
     visibility: public
     url: https://github.com/marks-mentorships/learn_data_modeling
