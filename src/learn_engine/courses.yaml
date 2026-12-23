@@ -31,14 +31,12 @@ courses:
     title: Learn Snowflake
     command: snowflake-learn
     description: Snowflake SQL checked against your own trial account.
-    visibility: public
-    url: https://github.com/marks-mentorships/learn_snowflake
+    visibility: private
   - slug: learn_ai_agents
     title: Learn AI Agents
     command: ai-agents-learn
     description: Use coding agents on data and build a small one yourself.
-    visibility: public
-    url: https://github.com/marks-mentorships/learn_ai_agents
+    visibility: private
   - slug: learn_sql
     title: Learn SQL
     command: sql-learn
@@ -79,23 +77,19 @@ courses:
     title: Learn Capstone
     command: capstone-learn
     description: Build one data pipeline from source to dashboard.
-    visibility: public
-    url: https://github.com/marks-mentorships/learn_capstone
+    visibility: private
   - slug: learn_streaming
     title: Learn Streaming
     command: streaming-learn
     description: Process events as they arrive.
-    visibility: public
-    url: https://github.com/marks-mentorships/learn_streaming
+    visibility: private
   - slug: learn_terraform
     title: Learn Terraform
     command: terraform-learn
     description: Describe infrastructure as code with Terraform.
-    visibility: public
-    url: https://github.com/marks-mentorships/learn_terraform
+    visibility: private
   - slug: learn_cicd
     title: Learn CI/CD
     command: cicd-learn
     description: Test and ship data projects automatically.
-    visibility: public
-    url: https://github.com/marks-mentorships/learn_cicd
+    visibility: private

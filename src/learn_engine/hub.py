@@ -1,7 +1,9 @@
 """The `list`, `install` and `status` commands of `learn`: find, install and track courses."""
 
 import os
+import shutil
 from pathlib import Path
+from urllib.parse import quote
 
 import typer
 
@@ -31,23 +33,35 @@ def install(
     if course is None:
         typer.echo(f"No course called '{slug}'. Run `learn list` to see the slugs.")
         raise typer.Exit(1)
-    if course["visibility"] != "public":
-        typer.echo(f"{course['title']} is private: ask Mark for access.")
-        raise typer.Exit(1)
+    private = course["visibility"] != "public"
+    # The catalogue lists no url for a private course. The clone works only with the learner's own access.
+    url = course.get("url", f"https://github.com/marks-mentorships/{slug}")
     target = directory.expanduser().resolve() / slug
     if target.exists():
         typer.echo(f"{target} already exists. Run `uv sync` in it, or pick another --dir.")
         raise typer.Exit(1)
     os.environ["GIT_TERMINAL_PROMPT"] = "0"  # a repo that is not there must fail, not ask for a password
+    os.environ["GCM_INTERACTIVE"] = "never"  # the same for Git Credential Manager (Windows, WSL): no login window
+    cloned = False
     try:
         target.parent.mkdir(parents=True, exist_ok=True)
-        typer.echo(f"Cloning {course['url']} ...")
-        run_command(["git", "clone", course["url"], str(target)], cwd=target.parent, timeout=600)
+        typer.echo(f"Cloning {url} ...")
+        run_command(["git", "clone", url, str(target)], cwd=target.parent, timeout=600)
+        cloned = True
         typer.echo("Installing with uv sync ...")
         run_command(["uv", "sync"], cwd=target, timeout=1800)
     except (RuntimeError, OSError) as e:
         typer.echo(str(e) if isinstance(e, RuntimeError) else describe_error(e))
-        if target.exists():
+        if private and not cloned and isinstance(e, RuntimeError):  # git could not clone it
+            shutil.rmtree(target, ignore_errors=True)
+            # run_command chains the cause when git is missing or timed out: that is not about access
+            if e.__cause__ is None:
+                ask = quote(f"Access to {course['title']}. My GitHub: ")
+                typer.echo(f"{course['title']} is private: the repo is for mentees.")
+                typer.echo("Ask Mark for access and give your GitHub username:")
+                typer.echo(f"  https://markmentorship.com/?stuck={ask}#note")
+                typer.echo("After you are added, run `gh auth login` and try again.")
+        elif target.exists():
             typer.echo(f"The course was cloned. To finish: cd {target} && uv sync")
         raise typer.Exit(1)
     typer.echo(f"Done. Start with: cd {target} && uv run {course['command']}")
