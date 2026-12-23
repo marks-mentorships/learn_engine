@@ -1,5 +1,6 @@
 import os
 import shutil
+import subprocess
 
 import pytest
 from typer.testing import CliRunner
@@ -22,7 +23,8 @@ def learn(*args, exit_code=0):
 def calls(monkeypatch):
     """Stands in for git and uv: a clone makes the folder, nothing touches the network."""
     seen = []
-    monkeypatch.setenv("GIT_TERMINAL_PROMPT", "1")
+    monkeypatch.setenv("GIT_TERMINAL_PROMPT", "1")  # install sets both: monkeypatch puts them back
+    monkeypatch.setenv("GCM_INTERACTIVE", "auto")
 
     def fake(args, cwd, timeout):
         seen.append((args, cwd))
@@ -74,7 +76,7 @@ def test_install_private_course_without_access(tmp_path, monkeypatch, calls):
 
     def fail_clone(args, cwd, timeout):
         clone(args, cwd, timeout)  # leaves a half-made folder
-        assert os.environ["GIT_TERMINAL_PROMPT"] == "0"
+        assert os.environ["GIT_TERMINAL_PROMPT"] == "0" and os.environ["GCM_INTERACTIVE"] == "never"
         raise RuntimeError("`git clone` failed: fatal: could not read Username")
 
     monkeypatch.setattr(hub, "run_command", fail_clone)
@@ -85,13 +87,32 @@ def test_install_private_course_without_access(tmp_path, monkeypatch, calls):
     assert "gh auth login" in out
 
 
+@pytest.mark.parametrize("error, cause", [
+    (FileNotFoundError(2, "No such file or directory", "git"), "`git` was not found"),
+    (subprocess.TimeoutExpired(["git", "clone"], 600), "took longer than 600 seconds"),
+])
+def test_install_private_course_when_git_did_not_run(tmp_path, monkeypatch, error, cause):
+    """A missing git or a clone that timed out is not about access: the cause is shown, the ask text is not."""
+    def no_git(args, cwd, **kwargs):
+        (tmp_path / "learn_cicd").mkdir()  # a clone that was stopped leaves a half-made folder
+        raise error
+
+    monkeypatch.setenv("GIT_TERMINAL_PROMPT", "1")
+    monkeypatch.setenv("GCM_INTERACTIVE", "auto")
+    monkeypatch.setattr(subprocess, "run", no_git)  # under the real run_command, which chains the cause
+    out = learn("install", "learn_cicd", "--dir", tmp_path, exit_code=1)
+    assert cause in out and "private" not in out and "Ask Mark" not in out and "was cloned" not in out
+    assert not (tmp_path / "learn_cicd").exists()
+
+
 def test_install_leaves_an_existing_folder_alone(tmp_path, calls):
     (tmp_path / "learn_sql").mkdir()
     assert "already exists" in learn("install", "learn_sql", "--dir", tmp_path, exit_code=1)
     assert not calls
 
 
-def test_install_says_how_to_finish_when_uv_fails(tmp_path, monkeypatch, calls):
+@pytest.mark.parametrize("slug", ["learn_sql", "learn_dbt"])  # a private course keeps its clone too
+def test_install_says_how_to_finish_when_uv_fails(tmp_path, monkeypatch, calls, slug):
     clone = hub.run_command
 
     def fail_sync(args, cwd, timeout):
@@ -100,8 +121,9 @@ def test_install_says_how_to_finish_when_uv_fails(tmp_path, monkeypatch, calls):
         clone(args, cwd, timeout)
 
     monkeypatch.setattr(hub, "run_command", fail_sync)
-    out = learn("install", "learn_sql", "--dir", tmp_path, exit_code=1)
-    assert "no network" in out and "uv sync" in out
+    out = learn("install", slug, "--dir", tmp_path, exit_code=1)
+    assert "no network" in out and f"cd {tmp_path.resolve() / slug} && uv sync" in out
+    assert (tmp_path / slug).is_dir() and "Ask Mark" not in out
 
 
 def test_status(tmp_path, root, monkeypatch):

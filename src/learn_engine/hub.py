@@ -41,6 +41,7 @@ def install(
         typer.echo(f"{target} already exists. Run `uv sync` in it, or pick another --dir.")
         raise typer.Exit(1)
     os.environ["GIT_TERMINAL_PROMPT"] = "0"  # a repo that is not there must fail, not ask for a password
+    os.environ["GCM_INTERACTIVE"] = "never"  # the same for Git Credential Manager (Windows, WSL): no login window
     cloned = False
     try:
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -53,11 +54,13 @@ def install(
         typer.echo(str(e) if isinstance(e, RuntimeError) else describe_error(e))
         if private and not cloned and isinstance(e, RuntimeError):  # git could not clone it
             shutil.rmtree(target, ignore_errors=True)
-            ask = quote(f"Access to {course['title']}. My GitHub: ")
-            typer.echo(f"{course['title']} is private: the repo is for mentees.")
-            typer.echo("Ask Mark for access and give your GitHub username:")
-            typer.echo(f"  https://markmentorship.com/?stuck={ask}#note")
-            typer.echo("After you are added, run `gh auth login` and try again.")
+            # run_command chains the cause when git is missing or timed out: that is not about access
+            if e.__cause__ is None:
+                ask = quote(f"Access to {course['title']}. My GitHub: ")
+                typer.echo(f"{course['title']} is private: the repo is for mentees.")
+                typer.echo("Ask Mark for access and give your GitHub username:")
+                typer.echo(f"  https://markmentorship.com/?stuck={ask}#note")
+                typer.echo("After you are added, run `gh auth login` and try again.")
         elif target.exists():
             typer.echo(f"The course was cloned. To finish: cd {target} && uv sync")
         raise typer.Exit(1)
