@@ -106,6 +106,30 @@ def test_end_of_input_leaves_quietly(cli):
     assert "See you next time!" in cli(keys="")
 
 
+def test_a_pass_shows_as_done_without_next(cli, root, progress):
+    progress("say_hello", "welcome")
+    (root / "exercises" / "say_hello.py").write_text(SOLVED)
+    before, after = cli(keys="v\nq\n").split("Exercise passed")
+    assert "to read the lesson before starting" in before and "to read the lesson before starting" not in after
+    assert re.search(r"Done +2\.", cli("list"))
+    cli("reset-exercise")
+    assert not re.search(r"Done +2\.", cli("list"))
+
+
+def test_the_key_prompt_says_to_press_enter(cli):
+    assert "then Enter ?" in cli(keys="q\n")
+
+
+def test_the_last_item_leads_back_to_unfinished_ones(cli, root, progress):
+    progress("goodbye", "welcome", "say_hello", "recap")
+    out = cli(keys="n\nq\n")
+    assert "completed all exercises" not in out and "not finished yet" in out
+    assert saved(root)[0] == "make_report"
+    progress("goodbye", "welcome", "say_hello", "recap", "make_report", "skipped:make_report")
+    assert "completed all exercises" in cli(keys="n\nq\n")
+    assert saved(root)[0] == "COMPLETED"
+
+
 def test_go_jumps_by_position_or_id(cli, root):
     cli("--go", "4", keys="q\n")
     assert saved(root)[0] == "make_report"

@@ -60,7 +60,8 @@ def _can_skip(item: CurriculumItem, state: dict) -> bool:
 
 
 def show_prompt(item: CurriculumItem, state: dict) -> None:
-    console.print("\n[dim]Press [bold]l[/] to read the lesson before starting.[/]")
+    if not st.is_verified(state, item.id):
+        console.print("\n[dim]Press [bold]l[/] to read the lesson before starting.[/]")
     parts = ["[bold]l[/]:lesson"]
     if item.has_verifier:
         parts += ["[bold]h[/]:hint", "[bold]v[/]:verify"]
@@ -71,7 +72,7 @@ def show_prompt(item: CurriculumItem, state: dict) -> None:
     if item.type == "exercise":
         parts.append("[bold]x[/]:reset-exercise")
     parts += ["[bold]r[/]:reset-progress", "[bold]q[/]:quit"]
-    console.print("\n" + "  ".join(parts) + " ? ", end="")
+    console.print("\n" + "  ".join(parts) + ", then Enter ? ", end="")
 
 
 def _ask_yes(question: str) -> bool:
@@ -240,7 +241,7 @@ def confirm_skip(course: Course, item: CurriculumItem, state: dict) -> bool:
 
 
 def action_next(course: Course, item: CurriculumItem, state: dict, skip: bool = False) -> CurriculumItem | None:
-    """Move to the following item and return it. Returns None after the last one."""
+    """Move to the following item, or after the last one to the first unfinished item. Returns None when all are done."""
     if skip:
         st.mark_skipped(state, item.id)
     elif _can_skip(item, state):
@@ -252,13 +253,17 @@ def action_next(course: Course, item: CurriculumItem, state: dict, skip: bool = 
 
     st.mark_done(state, item.id)
     idx = course.get_index(item.id)
-    following = course.items[idx + 1] if idx + 1 < len(course.items) else None
+    is_last = idx + 1 == len(course.items)
+    following = (next((i for i in course.items if not st.is_done(state, i.id)), None) if is_last
+                 else course.items[idx + 1])
     state["current"] = following.id if following else ""
     course.save_state(state)  # before the quiz, so a problem there cannot lose the step
 
     if course.is_last_in_stage(item):
         run_stage_quiz(course, item.stage_id)
     if following:
+        if is_last:
+            console.print("\n[yellow]Some items are not finished yet.[/] Going to the first one.")
         show_item(course, following, state)
     return following
 

@@ -49,7 +49,8 @@ def mark_done(state: dict, item_id: str) -> None:
 
 
 def is_done(state: dict, item_id: str) -> bool:
-    return item_id in state["done"]
+    # A passed exercise is done before the learner moves on. Resetting it clears only the pass.
+    return item_id in state["done"] or is_verified(state, item_id)
 
 
 def mark_verified(state: dict, item_id: str) -> None:
