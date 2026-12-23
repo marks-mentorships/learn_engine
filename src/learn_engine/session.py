@@ -181,8 +181,8 @@ def run_stage_quiz(course: Course, stage_id: str) -> None:
     console.print()
 
 
-def action_quiz(course: Course) -> None:
-    topics = load_topics(course.items)
+def action_quiz(course: Course, items: list[CurriculumItem]) -> None:
+    topics = load_topics(items)
     if not topics:
         console.print("[dim]No quiz questions available yet.[/]")
         return

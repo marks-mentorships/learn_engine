@@ -136,7 +136,7 @@ stages:
 
 Paths are free, so lessons can sit in one flat folder or in `stageN/` folders.
 
-**Quizzes.** A stage ends with the quiz files its items name. A file that several items name is asked once. Options are shuffled when shown, always in the same order for one question id; True and False keep their order. In an explanation, write "option b" for the option with key `b`: the engine changes it to the letter the learner saw. Do not write "the first option", "all of the above", or "option a" where "a" is only the article.
+**Quizzes.** A stage ends with the quiz files its items name. A file that several items name is asked once. `<name>-learn quiz` asks the quizzes of all stages, and `--stage 2` only those of one stage, counted from 0. Options are shuffled when shown, always in the same order for one question id; True and False keep their order. In an explanation, write "option b" for the option with key `b`: the engine changes it to the letter the learner saw. Do not write "the first option", "all of the above", or "option a" where "a" is only the article.
 
 **Playground folders.** With `playground=True`, `seed/<id>/` is copied to `playground/<id>/` when the exercise is first shown, and its `setup.sh` runs there and is deleted. The learner's git config is hidden from `setup.sh`. Resetting an exercise builds the folder again and deletes `answers/<id>.txt`. `reset` deletes all of `playground/` and `answers/*.txt`.
 

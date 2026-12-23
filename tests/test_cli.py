@@ -130,6 +130,19 @@ def test_the_last_item_leads_back_to_unfinished_ones(cli, root, progress):
     assert saved(root)[0] == "COMPLETED"
 
 
+def test_quiz_of_one_stage(cli, root):
+    (root / "quiz" / "stage1.yaml").write_text(
+        'topic: files\nquestions: [{id: f1, prompt: "Files?", options: {a: "True", b: "False"}, answer: a}]')
+    path = root / "curriculum.yaml"
+    path.write_text(path.read_text().replace("verifier: file\n", "verifier: file\n        quiz: quiz/stage1.yaml\n"))
+    out = cli("quiz", "--stage", "1", keys="a\n")
+    assert "Files?" in out and "First Steps" not in out
+    out = cli("quiz", "--stage", "0", keys="s\ns\n")
+    assert "First Steps" in out and "Files?" not in out
+    for bad in ("2", "-1"):
+        assert f"No stage {bad}" in cli("quiz", "--stage", bad, exit_code=1)
+
+
 def test_go_jumps_by_position_or_id(cli, root):
     cli("--go", "4", keys="q\n")
     assert saved(root)[0] == "make_report"

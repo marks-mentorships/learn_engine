@@ -115,9 +115,18 @@ def run(
         session.action_curriculum(course)
 
     @app.command()
-    def quiz() -> None:
-        """Run a quiz on all exercises."""
-        session.action_quiz(course)
+    def quiz(
+        stage: int | None = typer.Option(None, "--stage", help="Ask only this stage's questions. The first stage is 0."),
+    ) -> None:
+        """Run the quizzes of all stages, or of one."""
+        items = course.items
+        if stage is not None:
+            stage_ids = list(dict.fromkeys(item.stage_id for item in items))
+            if not 0 <= stage < len(stage_ids):
+                console.print(f"[red]No stage {stage}.[/] This course has stages 0 to {len(stage_ids) - 1}.")
+                raise typer.Exit(1)
+            items = course.get_stage_items(stage_ids[stage])
+        session.action_quiz(course, items)
 
     @app.command()
     def lint() -> None:
