@@ -212,7 +212,8 @@ def test_go_key_jumps_to_the_next_unfinished_item_or_to_a_number(cli, root, prog
     progress("make_report", "welcome", "say_hello", "recap", "goodbye")
     assert "only unfinished item" in cli(keys="g\nq\n")
     progress("welcome", "welcome", "say_hello", "recap", "make_report", "goodbye")
-    assert "completed all exercises" in cli(keys="g\nq\n") and saved(root)[0] == "COMPLETED"
+    out = cli(keys="g\ng\nq\n")
+    assert "completed all exercises" in out and "Every item is finished" in out and saved(root)[0] == "COMPLETED"
 
 
 def test_go_key_finishes_a_lesson_and_leaves_an_exercise_open(cli, root, progress):
@@ -220,7 +221,15 @@ def test_go_key_finishes_a_lesson_and_leaves_an_exercise_open(cli, root, progres
     assert saved(root) == ["recap", "welcome"]
     progress("recap", "welcome", "say_hello", "make_report")
     out = cli(keys="g\nq\nq\n")  # recap ends stage 0. make_report, after it, is finished
-    assert "Time for a quick quiz" in out and saved(root)[0] == "goodbye"
+    assert "Time for a quick quiz" in out and "[4/5]" not in out and saved(root)[0] == "goodbye"
+
+
+def test_an_exercise_passed_after_the_item_behind_it_leads_on_with_go(cli, root, progress):
+    progress("say_hello", "welcome", "recap")
+    (root / "exercises" / "say_hello.py").write_text(SOLVED)
+    out = cli(keys="v\ng\nq\n")  # n would lead to recap, which is finished
+    assert "press g to advance" in out and "g:next-unfinished" in out
+    assert "[3/5]" not in out and saved(root)[0] == "make_report"
 
 
 SLOW_COURSE = """
@@ -306,6 +315,9 @@ def test_autocheck_is_not_offered_without_a_file_to_edit(cli, root, progress, mo
     assert "w:autocheck" in cli(keys="q\n")
     out = cli(keys="p\nw\nq\n")
     assert "This item has none" in out and "Autocheck is on" not in out
+    monkeypatch.setattr(session, "read_command", lambda watch, checked: input())
+    out = cli(keys="n\nw\np\nw\nn\nq\n")  # turned on at an exercise, w turns it off at a lesson too
+    assert out.count("Autocheck is on") == 1 and "Autocheck is off" in out and "This item has none" not in out
     path = root / "curriculum.yaml"
     path.write_text(path.read_text().replace("exercises/say_hello.py", "exercises/say_hello.html"))
     progress("say_hello", "welcome")

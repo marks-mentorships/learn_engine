@@ -65,6 +65,12 @@ def _can_skip(item: CurriculumItem, state: dict) -> bool:
     return item.has_verifier and not st.is_verified(state, item.id) and not st.is_skipped(state, item.id)
 
 
+def _next_is_finished(course: Course, item: CurriculumItem, state: dict) -> bool:
+    """Whether n leads to a finished item. Then g is the key to offer."""
+    following = course.get_index(item.id) + 1
+    return following < len(course.items) and not st.is_unfinished(state, course.items[following].id)
+
+
 def watch_path(item: CurriculumItem) -> Path | None:
     """The file autocheck looks at: an exercise file the engine can check. Not a page: a learner never edits it."""
     path = item.exercise_path
@@ -94,7 +100,7 @@ def read_command(watch: Path | None, checked: int) -> str:
     return input()
 
 
-def show_prompt(item: CurriculumItem, state: dict, watching: bool) -> None:
+def show_prompt(course: Course, item: CurriculumItem, state: dict, watching: bool) -> None:
     if watching:
         console.print(f"\n[dim]Autocheck is on: save [/][green]{escape(item.exercise)}[/][dim] and the check runs. "
                       "Press [bold]w[/] to turn it off.[/]", highlight=False)
@@ -111,7 +117,7 @@ def show_prompt(item: CurriculumItem, state: dict, watching: bool) -> None:
     if _can_skip(item, state):
         parts.append("[bold]s[/]:skip")
     parts.append("[bold]p[/]:previous")
-    if item.id in state["done"]:  # on a new item, n leads there too
+    if _next_is_finished(course, item, state):
         parts.append("[bold]g[/]:next-unfinished")
     parts.append("[bold]c[/]:curriculum")
     if item.type == "exercise":
@@ -197,7 +203,7 @@ def action_verify(course: Course, item: CurriculumItem, state: dict, watching: b
         st.mark_verified(state, item.id)
         course.save_state(state)
         console.print("\n[green]Exercise passed[/]")
-        key = "g" if item.id in state["done"] else "n"  # after a skip, n would lead through items that are done
+        key = "g" if _next_is_finished(course, item, state) else "n"
         console.print(f"When done experimenting, press [bold]{key}[/] to advance.\n")
     else:
         console.print(f"\n[red]FAIL: {len(result.failed_tests)}/{len(result.tests)} test(s) failed.[/] "
@@ -305,6 +311,12 @@ def _go_to(course: Course, item: CurriculumItem, state: dict) -> CurriculumItem:
     return item
 
 
+def _next_unfinished(course: Course, item: CurriculumItem | None, state: dict) -> CurriculumItem | None:
+    """The first unfinished item after `item`. Past the last item the search goes on from the first."""
+    after = course.get_index(item.id) + 1 if item else 0
+    return next((i for i in course.items[after:] + course.items[:after] if st.is_unfinished(state, i.id)), None)
+
+
 def action_go(
     course: Course, item: CurriculumItem | None, state: dict, target: str = ""
 ) -> CurriculumItem | None:
@@ -321,12 +333,11 @@ def action_go(
         return item
 
     if item and item.id not in state["done"] and not _can_skip(item, state):
-        item = action_next(course, item, state)  # finish a lesson as n does, with the quiz at the end of a stage
-        if not item or st.is_unfinished(state, item.id):
-            return item
-    after = course.get_index(item.id) + 1 if item else 0
-    found = next((i for i in course.items[after:] + course.items[:after] if st.is_unfinished(state, i.id)), None)
+        return action_next(course, item, state, unfinished=True)  # finish it as n does, stage quiz included
+    found = _next_unfinished(course, item, state)
     if not found:
+        if not item:
+            console.print("\n[dim]Every item is finished.[/]")
         state["current"] = ""
         course.save_state(state)
         return None
@@ -347,8 +358,13 @@ def confirm_skip(course: Course, item: CurriculumItem, state: dict) -> bool:
     )
 
 
-def action_next(course: Course, item: CurriculumItem, state: dict, skip: bool = False) -> CurriculumItem | None:
-    """Move to the following item, or after the last one to the first unfinished item. Returns None when all are done."""
+def action_next(
+    course: Course, item: CurriculumItem, state: dict, skip: bool = False, unfinished: bool = False
+) -> CurriculumItem | None:
+    """Move to the following item, or with `unfinished` to the next unfinished one.
+
+    After the last one: to the first unfinished item. Returns None when all are done.
+    """
     if skip:
         st.mark_skipped(state, item.id)
     elif _can_skip(item, state):
@@ -363,8 +379,10 @@ def action_next(course: Course, item: CurriculumItem, state: dict, skip: bool = 
     st.mark_done(state, item.id)
     idx = course.get_index(item.id)
     is_last = idx + 1 == len(course.items)
-    following = (next((i for i in course.items if not st.is_done(state, i.id)), None) if is_last
-                 else course.items[idx + 1])
+    if is_last:
+        following = next((i for i in course.items if not st.is_done(state, i.id)), None)
+    else:
+        following = _next_unfinished(course, item, state) if unfinished else course.items[idx + 1]
     state["current"] = following.id if following else ""
     course.save_state(state)  # before the quiz, so a problem there cannot lose the step
 
@@ -423,7 +441,7 @@ def show_completion_screen(course: Course, state: dict) -> CurriculumItem | None
         if cmd in ("q", ""):
             console.print("See you next time!")
             return None
-        if cmd.startswith("g ") or cmd == "g" and left:
+        if cmd.split()[:1] == ["g"]:
             chosen = action_go(course, None, state, typed[1:].strip())
             if chosen:
                 return chosen
@@ -467,7 +485,7 @@ def interactive_session(course: Course) -> None:
         if watch:
             checked.setdefault(item.id, _saved_at(watch))  # before the prompt asks for a save
         try:
-            show_prompt(item, state, bool(watch))
+            show_prompt(course, item, state, bool(watch))
             typed = read_command(watch, checked.get(item.id, 0)).strip()
         except (KeyboardInterrupt, EOFError) as stop:
             if watch and isinstance(stop, KeyboardInterrupt):  # Ctrl-C ends autocheck first, then the course
@@ -494,13 +512,13 @@ def interactive_session(course: Course) -> None:
             except KeyboardInterrupt:  # Ctrl-C ends a slow check, not the course
                 console.print("\n[yellow]Check stopped.[/]")
         elif cmd == "w":
-            if not watch_path(item):
+            if not watching and not watch_path(item):
                 console.print("\n[dim]Autocheck needs an exercise file that you edit. This item has none.[/]")
                 continue
             watching = not watching
             checked.clear()  # only a save from now on counts
             if not watching:
-                console.print("\n[dim]Autocheck is off. Press [bold]v[/] to check.[/]")
+                console.print("\n[dim]Autocheck is off.[/]")
         elif cmd == "h":
             hints_seen[item.id] = action_next_hint(item, hints_seen.get(item.id, 0))
         elif cmd in ("n", "s"):
