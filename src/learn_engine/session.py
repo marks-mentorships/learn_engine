@@ -82,7 +82,7 @@ def _saved_at(path: Path) -> int:
         return 0
 
 
-def read_command(watch: Path | None = None, checked: int = 0) -> str:
+def read_command(watch: Path | None, checked: int) -> str:
     """The line the learner typed. With a file to watch: "v" as soon as it was saved after the `checked` save."""
     while watch and not select.select([sys.stdin], [], [], WATCH_SECONDS)[0]:
         if _saved_at(watch) not in (0, checked):
@@ -94,7 +94,7 @@ def read_command(watch: Path | None = None, checked: int = 0) -> str:
     return input()
 
 
-def show_prompt(item: CurriculumItem, state: dict, watching: bool = False) -> None:
+def show_prompt(item: CurriculumItem, state: dict, watching: bool) -> None:
     if watching:
         console.print(f"\n[dim]Autocheck is on: save [/][green]{escape(item.exercise)}[/][dim] and the check runs. "
                       "Press [bold]w[/] to turn it off.[/]", highlight=False)
