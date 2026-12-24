@@ -75,7 +75,8 @@ def show_prompt(item: CurriculumItem, state: dict) -> None:
     if item.type == "exercise":
         parts.append("[bold]x[/]:reset-exercise")
     parts += ["[bold]r[/]:reset-progress", "[bold]q[/]:quit"]
-    console.print("\n" + "  ".join(parts) + ", then Enter ? ", end="")
+    # highlight=False: Rich would colour "e:e" and "c:c" as if they were part of an address
+    console.print("\n" + "  ".join(parts) + ", then Enter ? ", end="", highlight=False)
 
 
 def _ask_yes(question: str) -> bool:
