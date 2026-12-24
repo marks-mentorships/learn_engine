@@ -3,6 +3,7 @@
 import os
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 from urllib.parse import quote
 
@@ -10,7 +11,7 @@ import typer
 
 from learn_engine import state as st
 from learn_engine.catalogue import load_catalogue
-from learn_engine.commands import describe_error, run_command
+from learn_engine.commands import describe_error
 from learn_engine.curriculum import load_curriculum
 
 # Inside a container /workspace is the course folder, so progress can sit in one of these too.
@@ -25,21 +26,43 @@ def list_cmd() -> None:
         typer.echo(f"  command: {course['command']}" + (f"  repo: {course['url']}" if "url" in course else ""))
 
 
+def _clone(url: str, target: Path) -> None:
+    """Clone with git's own progress on the screen. Raises RuntimeError with what git said when it fails."""
+    env = {
+        **os.environ,
+        "LC_ALL": "C",  # _clone_advice() reads git's English
+        "GIT_TERMINAL_PROMPT": "0",  # a repo that is not there must fail, not ask for a password
+        "GCM_INTERACTIVE": "never",  # the same for Git Credential Manager (Windows, WSL): no login window
+    }
+    said = b""
+    with subprocess.Popen(["git", "clone", "--progress", url, str(target)], env=env,
+                          stdin=subprocess.DEVNULL, stderr=subprocess.PIPE) as git:
+        while part := git.stderr.read1():
+            said += part
+            sys.stderr.buffer.write(part)
+            sys.stderr.buffer.flush()
+    if git.returncode:
+        raise RuntimeError(said.decode(errors="replace"))
+
+
 def _clone_advice(error: str, course: dict) -> list[str]:
     """What to do about git's reason for a failed clone. Nothing when the reason says it all."""
-    if "Could not resolve host" in error or "Failed to connect" in error:
-        return ["GitHub could not be reached. Check your internet connection and try again."]
+    private = course["visibility"] == "private"
     if "could not read Username" in error or "Authentication failed" in error:
-        return ["Git is not signed in to GitHub. Run `gh auth login`, then try again."]
-    if course["visibility"] == "public":
+        advice = ["Git is not signed in to GitHub. Run `gh auth login` (get it at https://cli.github.com), then try again."]
+    elif private and ("not found" in error or "returned error: 403" in error):
+        ask = quote(f"Access to {course['title']}. My GitHub: ")
+        advice = [
+            "If GitHub sent you an invitation, accept it and try again:",
+            "  https://github.com/orgs/marks-mentorships/invitation",
+            "If not, ask Mark for access and give your GitHub username:",
+            f"  https://markmentorship.com/?stuck={ask}#note",
+        ]
+    elif "unable to access" in error or "early EOF" in error:
+        return ["GitHub could not be reached. Check your internet connection, then try again."]
+    else:
         return []
-    ask = quote(f"Access to {course['title']}. My GitHub: ")
-    return [
-        f"{course['title']} is private: the repo is for mentees.",
-        "If GitHub sent you an invitation, accept it and try again: https://github.com/orgs/marks-mentorships/invitation",
-        "If not, ask Mark for access and give your GitHub username:",
-        f"  https://markmentorship.com/?stuck={ask}#note",
-    ]
+    return [f"{course['title']} is private: the repo is for mentees."] * private + advice
 
 
 def install(
@@ -54,32 +77,36 @@ def install(
     # The catalogue lists no url for a private course. The clone works only with the learner's own access.
     url = course.get("url", f"https://github.com/marks-mentorships/{slug}")
     target = directory.expanduser().resolve() / slug
+    start = f"cd {target} && uv run {course['command']}"
     if target.exists():
-        typer.echo(f"{target} already exists. Run `uv sync` in it, or pick another --dir.")
+        typer.echo(f"{target} already exists. If it is the course, start it with: {start}")
+        typer.echo("To install the course somewhere else, use --dir.")
         raise typer.Exit(1)
-    os.environ["GIT_TERMINAL_PROMPT"] = "0"  # a repo that is not there must fail, not ask for a password
-    os.environ["GCM_INTERACTIVE"] = "never"  # the same for Git Credential Manager (Windows, WSL): no login window
-    cloned = False
     try:
         target.parent.mkdir(parents=True, exist_ok=True)
-        typer.echo(f"Cloning {url} ...")
-        run_command(["git", "clone", url, str(target)], cwd=target.parent, timeout=600)
-        cloned = True
-        typer.echo("Installing with uv sync ...")
-        # not run_command: uv draws its own progress, and a course downloads up to 225 MB
-        if subprocess.run(["uv", "sync"], cwd=target, timeout=1800).returncode != 0:
-            raise RuntimeError("`uv sync` failed: its reason is above.")
-    except (RuntimeError, OSError, subprocess.TimeoutExpired) as e:
-        typer.echo(str(e) if isinstance(e, RuntimeError) else describe_error(e))
-        if not cloned and isinstance(e, RuntimeError):  # git could not clone it
-            shutil.rmtree(target, ignore_errors=True)  # a half-made folder would block the next try
-            # run_command chains the cause when git is missing or timed out: git gave no reason then
-            for line in _clone_advice(str(e), course) if e.__cause__ is None else []:
-                typer.echo(line)
-        elif target.exists():
-            typer.echo(f"The course was cloned. To finish: cd {target} && uv sync")
+        _clone(url, target)
+    except RuntimeError as e:  # git's reason is on the screen already
+        shutil.rmtree(target, ignore_errors=True)  # a half-made folder would block the next try
+        for line in _clone_advice(str(e), course):
+            typer.echo(line)
         raise typer.Exit(1)
-    typer.echo(f"Done. Start with: cd {target} && uv run {course['command']}")
+    except OSError as e:
+        no_git = isinstance(e, FileNotFoundError)
+        typer.echo("Git is not installed. On a Mac run `xcode-select --install`, on Ubuntu or WSL "
+                   "`sudo apt install git`. Then try again." if no_git else describe_error(e))
+        raise typer.Exit(1)
+    typer.echo("Installing with uv sync ...")
+    # uv draws its own progress. VIRTUAL_ENV is this course's environment under `uv run learn`: uv would warn about it.
+    env = {k: v for k, v in os.environ.items() if k != "VIRTUAL_ENV"}
+    try:
+        installed = subprocess.run(["uv", "sync"], cwd=target, env=env).returncode == 0
+    except OSError as e:
+        typer.echo(describe_error(e))
+        installed = False
+    if not installed:
+        typer.echo(f"The course is downloaded but not installed. To finish: cd {target} && uv sync")
+        raise typer.Exit(1)
+    typer.echo(f"Done. Start with: {start}")
 
 
 def _progress(folder: Path) -> str:

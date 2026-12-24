@@ -6,6 +6,7 @@ from datetime import date
 from pathlib import Path
 
 import typer
+from rich.console import Console
 
 from learn_engine import state as st
 from learn_engine.catalogue import load_catalogue
@@ -116,11 +117,13 @@ def course_title(course: Course) -> str:
     return next((c["title"] for c in load_catalogue() if c["command"] == course.name), course.name)
 
 
-def next_course(course: Course) -> dict | None:
-    """The catalogue entry after this course. courses.yaml is in the order learners take the courses."""
+def next_courses(course: Course) -> list[dict]:
+    """The catalogue entry after this course and, when only mentees can have that one, also the next public one."""
     catalogue = load_catalogue()
-    position = next((i for i, c in enumerate(catalogue) if c["command"] == course.name), None)
-    return catalogue[position + 1] if position is not None and position + 1 < len(catalogue) else None
+    here = next((i for i, c in enumerate(catalogue) if c["command"] == course.name), len(catalogue))
+    after = catalogue[here + 1:]
+    public = [c for c in after if c["visibility"] == "public"]
+    return [c for c in after if c in (after[0], *public[:1])]
 
 
 def write_certificate(course: Course, learner: str, preview: bool) -> Path:
@@ -164,5 +167,4 @@ def register(app: typer.Typer, course: Course) -> None:
             typer.echo("A name is needed.")
             raise typer.Exit(1)
         out = write_certificate(course, learner, preview=bool(left))
-        typer.echo(str(out))
-        open_page(out)
+        open_page(Console(emoji=False), out, "certificate")

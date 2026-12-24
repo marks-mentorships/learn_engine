@@ -1,8 +1,11 @@
 """The commands and the interactive session, driven the way a learner types them."""
 
 import os
+import pty
 import re
+import select
 import subprocess
+import sys
 import time
 import unicodedata
 from pathlib import Path
@@ -129,63 +132,160 @@ def test_the_last_item_leads_back_to_unfinished_ones(cli, root, progress):
     assert "completed all exercises" not in out and "not finished yet" in out
     assert saved(root)[0] == "make_report"
     progress("goodbye", "welcome", "say_hello", "recap", "make_report", "skipped:make_report")
-    out = cli(keys="n\nc\nq\n")  # no certificate while an exercise is open
-    assert "1 exercise still open" in out and "4. Make a report" in out and "completed all exercises" not in out
+    out = cli(keys="n\nc\nq\n")  # no certificate while an exercise is unfinished
+    assert "1 exercise is not finished yet" in out and "4. Make a report" in out and "completed all exercises" not in out
     assert "Unknown command: 'c'" in out and not (root / "certificate.html").exists()
     assert saved(root)[0] == "COMPLETED"
     cli(keys="g\nq\n")
     assert saved(root)[0] == "make_report"
 
 
-def test_a_finished_course_offers_the_certificate_and_the_next_course(cli, root, opened, progress):
+def test_the_finish_screen_lists_what_is_left_and_goes_there(cli, root, progress):
+    everything = ["welcome", "say_hello", "recap", "make_report", "goodbye"]
+    progress("COMPLETED", *everything, "skipped:say_hello", "skipped:make_report")
+    out = cli(keys="g 9\ng 4\nq\n")
+    assert "2 exercises are not finished yet" in out and "2. Say hello [learn]" in out and "4. Make a report" in out
+    assert "No item '9'" in out and saved(root)[0] == "make_report"
+    (root / "exercises" / "say_hello.py").write_text(SOLVED)
+    out = cli(keys="g\nv\nq\n")  # from 4 to 2: past the end it starts again at the first item
+    assert saved(root)[0] == "say_hello" and "press g to advance" in out  # n would lead through finished items
+    path = root / "curriculum.yaml"  # a long course: the list stops at ten
+    extra = "".join(f"      - {{id: more_{i}, type: exercise, verifier: file}}\n" for i in range(12))
+    path.write_text(path.read_text() + extra)
+    progress("COMPLETED", *everything, *(f"more_{i}" for i in range(12)), *(f"skipped:more_{i}" for i in range(12)))
+    out = cli(keys="q\n")
+    assert "15. More 9" in out and "More 10" not in out and "and 2 more: demo-learn list" in out
+
+
+def test_a_finished_course_offers_the_certificate(cli, root, opened, progress):
     progress("COMPLETED", "welcome", "say_hello", "recap", "make_report", "goodbye")
-    out = cli(keys="c\n\nc\nAn\nq\n", name="terminal-learn")
+    out = cli(keys="c\n\nc\nNguyễn Văn An\nq\n")
     assert "completed all exercises" in out and "c:certificate" in out and "No name, no certificate" in out
-    assert "Next course: Learn Git and GitHub" in out and "learn install learn_git_github" in out
-    assert "An" in (root / "certificate.html").read_text() and opened == [(root / "certificate.html").as_uri()]
-    assert str(root / "certificate.html") in out
-    assert "Next course" not in cli(keys="q\n", name="capstone-learn")  # the last course names none
+    certificate = root / "certificate.html"
+    assert "Nguyễn Văn An" in certificate.read_text(encoding="utf-8")
+    assert opened == [certificate.as_uri()] and str(certificate) in out
 
 
-def test_go_key_jumps_to_an_item_or_to_the_next_open_one(cli, root, progress):
-    cli(keys="g 4\nq\n")
-    assert saved(root)[0] == "make_report"
+@pytest.mark.parametrize("name, following", [
+    ("terminal-learn", ["learn_git_github"]),
+    ("docker-learn", ["learn_dbt", "learn_ingestion"]),  # only mentees can open dbt
+    ("snowflake-learn", ["learn_ingestion"]),
+    ("dashboards-learn", ["learn_airflow"]),  # no public course follows
+    ("capstone-learn", []),
+    ("demo-learn", []),  # not in the catalogue
+])
+def test_the_finish_screen_names_the_next_course(cli, progress, name, following):
+    for state in ([], ["skipped:say_hello"]):
+        progress("COMPLETED", "welcome", "say_hello", "recap", "make_report", "goodbye", *state)
+        out = cli(keys="q\n", name=name)
+        assert re.findall(r"uv run learn install (\w+) --dir \.\.", out) == following
+        private = {"learn_dbt", "learn_airflow"} & set(following)
+        assert out.count("(private, for mentees)") == len(private)
+        assert out.count("(open to everyone)") == len(following) - len(private)
+
+
+def test_go_key_jumps_to_the_next_unfinished_item_or_to_a_number(cli, root, progress):
+    out = cli(keys="g 5\nq\n")
+    first, last = (line for line in out.splitlines() if ":quit, then" in line)
+    assert saved(root)[0] == "goodbye"
+    assert " g:" not in first and " g:next-unfinished" in last  # not shown while it only does what n does
     out = cli(keys="g recap\ng 9\nq\n")
-    assert saved(root)[0] == "recap" and "No item at '9'" in out and "g:go" in out
+    assert saved(root)[0] == "recap" and "No item '9'" in out
     progress("welcome", "welcome", "say_hello", "recap", "goodbye", "skipped:say_hello")
     cli(keys="g\nq\n")
-    assert saved(root)[0] == "say_hello"  # a skipped exercise is open
+    assert saved(root)[0] == "say_hello"  # a skipped exercise is not finished
     cli(keys="g\nq\n")
     assert saved(root)[0] == "make_report"
     progress("make_report", "welcome", "say_hello", "recap", "goodbye")
-    assert "only item left" in cli(keys="g\nq\n")
+    out = cli(keys="g\nq\n")
+    assert "only unfinished item" in out and " g:" not in out
     progress("welcome", "welcome", "say_hello", "recap", "make_report", "goodbye")
-    assert "completed all exercises" in cli(keys="g\nq\n")
+    out = cli(keys="g\nq\n")
+    assert "g:finish" in out and "completed all exercises" in out and saved(root)[0] == "COMPLETED"
 
 
-def test_watch_checks_the_exercise_when_it_is_saved(cli, root, progress, monkeypatch):
+SLOW_COURSE = """
+import sys, time
+from pathlib import Path
+import learn_engine as engine
+
+class Slow(engine.BaseVerifier):
+    def verify(self, path):
+        text = Path(path).read_text()
+        print("the check read the file", flush=True)
+        time.sleep(1)
+        return engine.VerifyResult(path, True, tests=[engine.TestResult("says hello", "hello" in text)])
+
+engine.run(sys.argv.pop(), name="demo-learn", verifiers={"local": Slow})()
+"""
+
+
+class Terminal:
+    """The course in a real terminal: autocheck waits for keys and for a save at the same time."""
+
+    def __init__(self, root):
+        self.out = ""
+        self.pid, self.fd = pty.fork()
+        if self.pid == 0:
+            os.execv(sys.executable, [sys.executable, "-c", SLOW_COURSE, str(root)])
+
+    def expect(self, text, seconds=60):
+        """Read until `text` shows. Returns what came before it."""
+        end = time.time() + seconds
+        while text not in self.out:
+            assert time.time() < end and select.select([self.fd], [], [], end - time.time())[0], self.out
+            self.out += os.read(self.fd, 4096).decode(errors="replace")
+        before, self.out = self.out.split(text, 1)
+        return before
+
+    def keys(self, text):
+        os.write(self.fd, text.encode())
+
+
+def test_autocheck_in_a_real_terminal(root, progress, monkeypatch):
     progress("say_hello", "welcome")
     exercise = root / "exercises" / "say_hello.py"
-    out = cli(keys="w\nq\n")  # the tests have no terminal: nothing is offered
-    assert "w:watch" not in out and "Watching needs a terminal" in out
-    waits = []
+    monkeypatch.setenv("TERM", "dumb")  # plain text: no colours, no spinner
+    window = Terminal(root)
+    assert "w:autocheck" in window.expect("Enter ? ")
+    window.keys("w\n")
+    window.expect("Autocheck is on: save exercises/say_hello.py")
+    window.expect("Enter ? ")
+    window.keys("n")  # no Enter: it must not join the next key
+    exercise.write_text("# not yet\n")
+    window.expect("the check read the file")
+    draft = root / "draft.py"
+    draft.write_text(SOLVED)
+    draft.replace(exercise)  # some editors save this way. The first check still runs
+    assert "Verifying" not in window.expect("Fix and save to retry")  # one check at a time
+    window.expect("Verifying say_hello")
+    window.expect("Exercise passed")
+    window.expect("Enter ? ")
+    window.keys("x\n")
+    window.expect("(y/N)")
+    window.keys("y\n")
+    window.expect("reset. Fresh again")
+    window.expect("Enter ? ")
+    time.sleep(3 * session.WATCH_SECONDS)  # the reset is not a save
+    window.keys("\x03")
+    assert "Verifying" not in window.expect("Autocheck is off")
+    window.expect("Enter ? ")
+    window.keys("\x03")
+    window.expect("See you next time!")
+    assert os.waitpid(window.pid, 0)[1] == 0
 
-    def no_key_then_a_key(readers, _w, _x, timeout):
-        waits.append(timeout)
-        if len(waits) == 1:  # the learner saves a solved file while the course waits
-            exercise.write_text(SOLVED)
-            os.utime(exercise, ns=(1, 1))
-            return [], [], []
-        return readers, [], []
 
+def test_autocheck_is_not_offered_without_a_file_to_edit(cli, root, progress, monkeypatch):
+    progress("say_hello", "welcome")
+    assert "w:autocheck" not in cli(keys="q\n")  # keys from a pipe
     monkeypatch.setattr(session, "_can_watch", lambda: True)
-    monkeypatch.setattr(session.select, "select", no_key_then_a_key)
-    out = cli(keys="w\nw\nq\n")
-    assert "w:watch" in out and "Watching exercises/say_hello.py" in out and "w:stop-watching" in out
-    assert out.index("Saved.") < out.index("Verifying say_hello") < out.index("Exercise passed")
-    assert waits == [session.WATCH_SECONDS] * 2 and "Stopped watching" in out
-    progress("make_report", "welcome")  # a .md file with a check is watched too; a lesson is not
-    assert "w:watch" in cli(keys="q\n") and "Nothing to watch here" in cli(keys="p\np\np\nw\nq\n")
+    assert "w:autocheck" in cli(keys="q\n")
+    out = cli(keys="p\nw\nq\n")
+    assert "This item has none" in out and "Autocheck is on" not in out
+    path = root / "curriculum.yaml"
+    path.write_text(path.read_text().replace("exercises/say_hello.py", "exercises/say_hello.html"))
+    progress("say_hello", "welcome")
+    assert "w:autocheck" not in cli(keys="q\n")  # an .html exercise is a page to read
 
 
 def test_quiz_of_one_stage(cli, root):
@@ -261,50 +361,56 @@ def test_exercise_key_opens_another_file_in_vs_code(cli, root, opened, progress,
     exercise = root / "exercises" / "say_hello.py"
     monkeypatch.setenv("PATH", str(tmp_path))  # no `code` here, and never the real one
     out = cli(keys="e\nq\n")
-    assert str(exercise) in out and "It did not open" in out
+    assert str(exercise) in out and "Open the exercise in your editor" in out and "VS Code" not in out
 
     stand_in = tmp_path / "code"
     stand_in.write_text('#!/bin/sh\nprintf %s "$1" > "$0.opened"\n')
     stand_in.chmod(0o755)
     out = cli(keys="e\nq\n")
     assert (tmp_path / "code.opened").read_text() == str(exercise)
-    assert str(exercise) in out and "VS Code" in out and "It did not open" not in out and opened == []
+    assert str(exercise) in out and "VS Code" in out and opened == []
 
 
 def test_ctrl_c_while_the_editor_opens_keeps_the_course_open(cli, root, progress, monkeypatch):
     progress("say_hello", "welcome")
-    shown = []
+    printed, before_code = [], []
 
-    def slow_code(args, cwd, timeout):
-        shown.append(str(root / "exercises" / "say_hello.py") in "".join(printed))
+    def slow_code(args, **kwargs):
+        before_code.extend(printed)
         raise KeyboardInterrupt
 
-    printed = []
-    monkeypatch.setattr(session.console, "print", lambda *a, **k: printed.append(str(a[0]) if a else ""))
-    monkeypatch.setattr(page, "run_command", slow_code)
+    monkeypatch.setattr(session.console, "print", lambda *text, **k: printed.extend(text))
+    monkeypatch.setattr(page.shutil, "which", lambda name: f"/usr/bin/{name}")
+    monkeypatch.setattr(page.subprocess, "run", slow_code)
     cli(keys="e\nq\n")
-    assert shown == [True]  # the path was on the screen before `code` was started
-    assert any("It did not open" in line for line in printed) and any("See you next time" in line for line in printed)
+    assert str(root / "exercises" / "say_hello.py") in before_code[-1] and "See you next time!" in printed[-1]
 
 
-def test_on_wsl_a_page_opens_with_the_windows_explorer(cli, root, opened, monkeypatch):
+@pytest.mark.parametrize("explorer", [subprocess.CompletedProcess([], 1), FileNotFoundError(2, "no such file")])
+def test_on_wsl_a_page_opens_with_the_windows_explorer(cli, root, opened, monkeypatch, explorer):
     ran = []
+    windows = "\\\\wsl.localhost\\Ubuntu\\course\\lessons\\welcome.html"
 
-    def fake_run_command(args, cwd, timeout):
+    def run(args, **kwargs):  # explorer.exe exits 1 also when the page opened
         ran.append(args)
-        return "\\\\wsl.localhost\\Ubuntu\\course\\lessons\\welcome.html\n"
-
-    def fake_run(args, **kwargs):
-        ran.append(args)
-        return subprocess.CompletedProcess(args, 1)  # explorer.exe exits 1 also when the page opened
+        if args[0] == "wslpath":
+            return subprocess.CompletedProcess(args, 0, stdout=windows + "\n")
+        if isinstance(explorer, Exception):
+            raise explorer
+        return explorer
 
     monkeypatch.setattr(page.curriculum, "detect_platform", lambda: "wsl")
-    monkeypatch.setattr(page, "run_command", fake_run_command)
-    monkeypatch.setattr(page.subprocess, "run", fake_run)
-    lesson = root / "lessons" / "welcome.html"
+    monkeypatch.setattr(subprocess, "run", run)
     out = cli(keys="l\nq\n")
-    assert ran == [["wslpath", "-w", str(lesson)], ["explorer.exe", "\\\\wsl.localhost\\Ubuntu\\course\\lessons\\welcome.html"]]
-    assert opened == [] and str(lesson) in out and "It did not open" not in out
+    assert ran == [["wslpath", "-w", str(root / "lessons" / "welcome.html")], ["explorer.exe", windows]]
+    assert windows in out and opened == []  # the path a learner can paste in a Windows browser
+
+
+def test_in_a_container_on_windows_a_page_opens_the_usual_way(cli, root, opened, monkeypatch):
+    monkeypatch.setattr(page.curriculum, "detect_platform", lambda: "wsl")  # by its kernel. It has no wslpath
+    monkeypatch.setenv("PATH", str(root))
+    lesson = root / "lessons" / "welcome.html"
+    assert str(lesson) in cli(keys="l\nq\n") and opened == [lesson.as_uri()]
 
 
 def test_exercise_key_on_a_lesson_opens_nothing(cli, opened):
