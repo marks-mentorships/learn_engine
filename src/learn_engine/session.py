@@ -390,7 +390,7 @@ def show_completion_screen(course: Course, state: dict) -> CurriculumItem | None
         body += "".join(f"  {n:>2}. {escape(i.title)}\n" for n, i in zip(numbers, left))
         if len(left) > 10:
             body += f"  and {len(left) - 10} more: [bold]{escape(course.name)} list[/] shows them all\n"
-        action = f"  [bold]g[/]  go to the next one, or [bold]g {numbers[-1]}[/] to go to number {numbers[-1]}\n"
+        action = f"  [bold]g[/]  go to the next one ([bold]g {numbers[-1]}[/] goes to number {numbers[-1]})\n"
         keys = "[bold]g[/]:next-unfinished"
     else:
         body = "[bold green]You've completed all exercises![/]\n"
@@ -400,10 +400,11 @@ def show_completion_screen(course: Course, state: dict) -> CurriculumItem | None
              + "  [bold]p[/]  go back and review previous lessons\n"
              "  [bold]r[/]  reset progress and start over\n"
              "  [bold]q[/]  quit")
-    for following in next_courses(course):
-        who = "private, for mentees" if following["visibility"] == "private" else "open to everyone"
-        body += (f"\n\nNext course: [bold]{escape(following['title'])}[/] ({who}). Quit, then run:\n"
-                 f"  [cyan]uv run learn install {escape(following['slug'])} --dir ..[/]")
+    if following := next_courses(course):
+        who = {"private": "private, for mentees", "public": "open to everyone"}
+        body += "\n\nNext course: " + " or ".join(f"[bold]{c['title']}[/] ({who[c['visibility']]})" for c in following)
+        body += "\nQuit, then run:"
+        body += "".join(f"\n  [cyan]uv run learn install {c['slug']} --dir ..[/]" for c in following)
     console.print()
     console.print(Panel(
         body,
