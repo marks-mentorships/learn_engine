@@ -2,14 +2,16 @@
 
 import re
 import subprocess
+import time
 import unicodedata
 from pathlib import Path
 
 import pytest
 from conftest import SOLVED
+from rich.console import Console
 
 import learn_engine
-from learn_engine import BaseVerifier, TestResult, VerifyResult
+from learn_engine import BaseVerifier, TestResult, VerifyResult, session
 
 
 def verifier(result):
@@ -37,7 +39,7 @@ def test_a_whole_course_from_start_to_finish(cli, root):
     # welcome: n. say_hello: read, hint, verify, next. recap: next, quit the quiz. make_report: verify, next. goodbye: next.
     out = cli(keys="\n".join(["n", "l", "h", "v", "n", "n", "q", "v", "n", "n", "q"]) + "\n")
     assert out.count("Exercise passed") == 2
-    assert "Hint 2" in out and "Time for a quick quiz" in out and "You've completed all exercises!" in out
+    assert "Hint 1 of 2" in out and "Time for a quick quiz" in out and "You've completed all exercises!" in out
     assert saved(root) == ["COMPLETED", "welcome", "say_hello", "recap", "make_report", "goodbye",
                            "verified:say_hello", "verified:make_report"]
 
@@ -159,6 +161,92 @@ def test_progress_is_saved_before_the_stage_quiz(cli, root, progress):
     assert saved(root)[0] == "make_report"
 
 
+def test_the_stage_quiz_is_asked_once(cli, root, progress):
+    progress("make_report", "welcome", "say_hello", "recap")
+    out = cli(keys="p\nn\nq\n")  # a review that passes the end of stage 0 again
+    assert "Time for a quick quiz" not in out and saved(root)[0] == "make_report"
+
+    path = root / "curriculum.yaml"
+    path.write_text(path.read_text().replace("      - id: recap\n", "      - id: recap\n        verifier: ok\n"))
+    progress("recap", "welcome", "say_hello")
+    passing = {"ok": verifier(VerifyResult("x", True, tests=[TestResult("t", True)]))}
+    assert "Time for a quick quiz" in cli(keys="v\nn\nq\n", verifiers=passing)  # passed, and at the stage end for the first time
+
+
+# --- The keys ---
+
+def test_hint_key_gives_one_more_hint_each_time(cli, progress):
+    progress("say_hello", "welcome")
+    out = cli(keys="h\nq\n")
+    assert "Hint 1 of 2" in out and "(1 left)" in out and "Hint 2" not in out
+    out = cli(keys="h\np\nn\nh\nq\n")  # the count stays with the exercise while the learner looks elsewhere
+    assert "Hint 2 of 2" in out and "last hint" in out and "Hints for say_hello" not in out
+    assert "Hints for say_hello" in cli(keys="h\nh\nh\nq\n")  # after the last one, all of them together
+    out = cli("hint")
+    assert "Hint 1" in out and "Hint 2" in out  # the command still prints every hint
+    progress("make_report", "welcome", "say_hello", "recap")
+    assert "No hints available" in cli(keys="h\nq\n")
+
+
+def test_exercise_key_opens_a_page_in_the_browser(cli, root, opened, progress):
+    path = root / "curriculum.yaml"
+    path.write_text(path.read_text().replace("exercises/make_report.md", "exercises/make_report.html"))
+    page = root / "exercises" / "make_report.html"
+    page.write_text("<h1>Make a report</h1>")
+    progress("make_report", "welcome")
+    out = cli(keys="e\nn\nq\n")
+    assert opened == [page.as_uri()] and str(page) in out
+    assert "e:exercise" in out and "Press e to open it, v to verify" in out
+
+
+def test_exercise_key_opens_another_file_in_vs_code(cli, root, opened, progress, tmp_path, monkeypatch):
+    progress("say_hello", "welcome")
+    exercise = root / "exercises" / "say_hello.py"
+    monkeypatch.setenv("PATH", str(tmp_path))  # no `code` here, and never the real one
+    out = cli(keys="e\nq\n")
+    assert str(exercise) in out and "in your editor" in out and "VS Code" not in out
+
+    stand_in = tmp_path / "code"
+    stand_in.write_text('#!/bin/sh\nprintf %s "$1" > "$0.opened"\n')
+    stand_in.chmod(0o755)
+    out = cli(keys="e\nq\n")
+    assert (tmp_path / "code.opened").read_text() == str(exercise)
+    assert str(exercise) in out and "VS Code" in out and opened == []
+
+
+def test_exercise_key_on_a_lesson_opens_nothing(cli, opened):
+    out = cli(keys="e\nq\n")
+    assert "No exercise file" in out and "e:exercise" not in out and opened == []
+
+
+def test_reset_exercise_key_asks_first(cli, root, progress):
+    progress("say_hello", "welcome", "verified:say_hello")
+    (root / "exercises" / "say_hello.py").write_text(SOLVED)
+    assert "Cancelled." in cli(keys="x\nn\nq\n")
+    assert (root / "exercises" / "say_hello.py").read_text() == SOLVED and "verified:say_hello" in saved(root)
+
+
+def test_ctrl_c_stops_a_check_and_not_the_course(cli, root, progress):
+    progress("say_hello", "welcome")
+    out = cli(keys="v\nq\n", verifiers={"local": verifier(KeyboardInterrupt())})
+    assert "Check stopped" in out and "See you next time!" in out
+    assert "verified:say_hello" not in saved(root)
+
+
+def test_a_spinner_shows_while_a_check_runs(cli, progress, monkeypatch):
+    class Slow(BaseVerifier):
+        def verify(self, exercise_path):
+            time.sleep(0.5)  # Rich draws the first frame after 0.08 seconds
+            return VerifyResult(exercise_path, True, tests=[TestResult("t", True)])
+
+    progress("say_hello", "welcome")
+    assert "Ctrl-C stops the check" not in cli("verify", verifiers={"local": Slow})  # plain when not a terminal
+    monkeypatch.setenv("TERM", "xterm")
+    monkeypatch.setattr(session, "console", Console(emoji=False, force_terminal=True))
+    out = cli("verify", verifiers={"local": Slow})
+    assert "Ctrl-C stops the check" in out and "Exercise passed" in out
+
+
 # --- Printing ---
 
 def test_brackets_in_verifier_text_are_printed_as_written(cli, progress):
@@ -258,7 +346,7 @@ def test_reset_help_says_what_the_course_steps_delete(cli):
 def test_resetting_an_exercise_clears_the_verified_mark(cli, root, progress, command):
     progress("say_hello", "welcome", "verified:say_hello")
     (root / "exercises" / "say_hello.py").write_text(SOLVED)
-    cli(command) if command else cli(keys="x\nq\n")
+    cli(command) if command else cli(keys="x\ny\nq\n")
     assert (root / "exercises" / "say_hello.py").read_text() != SOLVED
     assert "verified:say_hello" not in saved(root)
 
