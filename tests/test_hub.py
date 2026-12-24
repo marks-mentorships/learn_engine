@@ -31,13 +31,21 @@ def calls(monkeypatch):
         if args[:2] == ["git", "clone"]:
             (cwd / args[3].rsplit("/", 1)[1]).mkdir()
 
+    def fake_run(args, cwd, timeout):  # uv sync runs with its output on the screen, not through run_command
+        seen.append((args, cwd))
+        return subprocess.CompletedProcess(args, 0)
+
     monkeypatch.setattr(hub, "run_command", fake)
+    monkeypatch.setattr(hub.subprocess, "run", fake_run)
     return seen
 
 
 def test_catalogue():
     courses = load_catalogue()
     assert len(courses) == 17 == len({c["slug"] for c in courses})
+    # the order of the site's course list: a finished course names the next one
+    assert [c["slug"] for c in courses][:4] == ["learn_terminal", "learn_git_github", "learn_sql", "learn_python"]
+    assert courses[-1]["slug"] == "learn_capstone"
     private = {c["slug"] for c in courses if c["visibility"] == "private"}
     assert private == {"learn_" + name for name in PRIVATE}
     assert all(("url" in c) == (c["slug"] not in private) for c in courses)
@@ -71,20 +79,35 @@ def test_install_private_course_with_access(tmp_path, calls):
     assert "uv run dbt-learn" in out and "Ask Mark" not in out
 
 
-def test_install_private_course_without_access(tmp_path, monkeypatch, calls):
+ASK = "https://markmentorship.com/?stuck=Access%20to%20Learn%20CI/CD.%20My%20GitHub%3A%20#note"
+
+
+@pytest.mark.parametrize("slug, reason, advice, not_shown", [
+    ("learn_cicd", "fatal: repository 'https://github.com/marks-mentorships/learn_cicd/' not found",
+     "orgs/marks-mentorships/invitation", "gh auth login"),
+    ("learn_cicd", "fatal: could not read Username for 'https://github.com': terminal prompts disabled",
+     "Run `gh auth login`", "Ask Mark"),
+    ("learn_cicd", "fatal: Authentication failed for 'https://github.com/marks-mentorships/learn_cicd/'",
+     "Run `gh auth login`", "is private"),
+    ("learn_cicd", "fatal: unable to access 'https://github.com/x/': Could not resolve host: github.com",
+     "Check your internet connection", "is private"),
+    ("learn_sql", "fatal: unable to access 'https://github.com/x/': Could not resolve host: github.com",
+     "Check your internet connection", "was cloned"),
+    ("learn_sql", "fatal: destination path is not empty", "destination path", "is private"),
+])
+def test_install_says_what_to_do_when_the_clone_fails(tmp_path, monkeypatch, calls, slug, reason, advice, not_shown):
     clone = hub.run_command
 
     def fail_clone(args, cwd, timeout):
         clone(args, cwd, timeout)  # leaves a half-made folder
         assert os.environ["GIT_TERMINAL_PROMPT"] == "0" and os.environ["GCM_INTERACTIVE"] == "never"
-        raise RuntimeError("`git clone` failed: fatal: could not read Username")
+        raise RuntimeError(f"`git clone` failed: {reason}")
 
     monkeypatch.setattr(hub, "run_command", fail_clone)
-    out = learn("install", "learn_cicd", "--dir", tmp_path, exit_code=1)
-    assert len(calls) == 1 and not (tmp_path / "learn_cicd").exists()
-    assert "could not read Username" in out and "Learn CI/CD is private" in out
-    assert "https://markmentorship.com/?stuck=Access%20to%20Learn%20CI/CD.%20My%20GitHub%3A%20#note" in out
-    assert "gh auth login" in out
+    out = learn("install", slug, "--dir", tmp_path, exit_code=1)
+    assert len(calls) == 1 and not (tmp_path / slug).exists()
+    assert reason in out and advice in out and not_shown not in out
+    assert (ASK in out) == ("not found" in reason)
 
 
 @pytest.mark.parametrize("error, cause", [
@@ -113,16 +136,13 @@ def test_install_leaves_an_existing_folder_alone(tmp_path, calls):
 
 @pytest.mark.parametrize("slug", ["learn_sql", "learn_dbt"])  # a private course keeps its clone too
 def test_install_says_how_to_finish_when_uv_fails(tmp_path, monkeypatch, calls, slug):
-    clone = hub.run_command
+    def fail_sync(args, cwd, timeout, **captured):
+        assert args == ["uv", "sync"] and not captured  # uv's progress and its reason go straight to the screen
+        return subprocess.CompletedProcess(args, 2)
 
-    def fail_sync(args, cwd, timeout):
-        if args[0] == "uv":
-            raise RuntimeError("`uv sync` failed: no network")
-        clone(args, cwd, timeout)
-
-    monkeypatch.setattr(hub, "run_command", fail_sync)
+    monkeypatch.setattr(hub.subprocess, "run", fail_sync)
     out = learn("install", slug, "--dir", tmp_path, exit_code=1)
-    assert "no network" in out and f"cd {tmp_path.resolve() / slug} && uv sync" in out
+    assert "`uv sync` failed" in out and f"cd {tmp_path.resolve() / slug} && uv sync" in out
     assert (tmp_path / slug).is_dir() and "Ask Mark" not in out
 
 

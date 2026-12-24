@@ -2,7 +2,6 @@
 
 import html
 import json
-import webbrowser
 from datetime import date
 from pathlib import Path
 
@@ -12,6 +11,7 @@ from learn_engine import state as st
 from learn_engine.catalogue import load_catalogue
 from learn_engine.course import Course
 from learn_engine.curriculum import CurriculumItem
+from learn_engine.page import open_page
 
 PAGE = """<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>__TITLE__</title>
@@ -116,6 +116,13 @@ def course_title(course: Course) -> str:
     return next((c["title"] for c in load_catalogue() if c["command"] == course.name), course.name)
 
 
+def next_course(course: Course) -> dict | None:
+    """The catalogue entry after this course. courses.yaml is in the order learners take the courses."""
+    catalogue = load_catalogue()
+    position = next((i for i, c in enumerate(catalogue) if c["command"] == course.name), None)
+    return catalogue[position + 1] if position is not None and position + 1 < len(catalogue) else None
+
+
 def write_certificate(course: Course, learner: str, preview: bool) -> Path:
     """Write certificate.html in the course root and return its path."""
     exercises = sum(item.type == "exercise" for item in course.items)
@@ -158,4 +165,4 @@ def register(app: typer.Typer, course: Course) -> None:
             raise typer.Exit(1)
         out = write_certificate(course, learner, preview=bool(left))
         typer.echo(str(out))
-        webbrowser.open(out.as_uri())
+        open_page(out)

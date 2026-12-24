@@ -62,6 +62,12 @@ class Course:
     def get_item(self, item_id: str) -> CurriculumItem | None:
         return next((item for item in self.items if item.id == item_id), None)
 
+    def find_item(self, target: str) -> CurriculumItem | None:
+        """An item by its 1-based position or its id, as `--go` and the g key take it."""
+        if target.isdecimal():
+            return self.items[int(target) - 1] if 1 <= int(target) <= len(self.items) else None
+        return self.get_item(target)
+
     def get_stage_items(self, stage_id: str) -> list[CurriculumItem]:
         return [item for item in self.items if item.stage_id == stage_id]
 

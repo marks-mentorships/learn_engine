@@ -2,6 +2,7 @@
 
 import os
 import shutil
+import subprocess
 from pathlib import Path
 from urllib.parse import quote
 
@@ -24,6 +25,23 @@ def list_cmd() -> None:
         typer.echo(f"  command: {course['command']}" + (f"  repo: {course['url']}" if "url" in course else ""))
 
 
+def _clone_advice(error: str, course: dict) -> list[str]:
+    """What to do about git's reason for a failed clone. Nothing when the reason says it all."""
+    if "Could not resolve host" in error or "Failed to connect" in error:
+        return ["GitHub could not be reached. Check your internet connection and try again."]
+    if "could not read Username" in error or "Authentication failed" in error:
+        return ["Git is not signed in to GitHub. Run `gh auth login`, then try again."]
+    if course["visibility"] == "public":
+        return []
+    ask = quote(f"Access to {course['title']}. My GitHub: ")
+    return [
+        f"{course['title']} is private: the repo is for mentees.",
+        "If GitHub sent you an invitation, accept it and try again: https://github.com/orgs/marks-mentorships/invitation",
+        "If not, ask Mark for access and give your GitHub username:",
+        f"  https://markmentorship.com/?stuck={ask}#note",
+    ]
+
+
 def install(
     slug: str = typer.Argument(..., help="A slug from `learn list`, such as learn_sql."),
     directory: Path = typer.Option(Path("."), "--dir", help="Folder to clone the course into."),
@@ -33,7 +51,6 @@ def install(
     if course is None:
         typer.echo(f"No course called '{slug}'. Run `learn list` to see the slugs.")
         raise typer.Exit(1)
-    private = course["visibility"] != "public"
     # The catalogue lists no url for a private course. The clone works only with the learner's own access.
     url = course.get("url", f"https://github.com/marks-mentorships/{slug}")
     target = directory.expanduser().resolve() / slug
@@ -49,18 +66,16 @@ def install(
         run_command(["git", "clone", url, str(target)], cwd=target.parent, timeout=600)
         cloned = True
         typer.echo("Installing with uv sync ...")
-        run_command(["uv", "sync"], cwd=target, timeout=1800)
-    except (RuntimeError, OSError) as e:
+        # not run_command: uv draws its own progress, and a course downloads up to 225 MB
+        if subprocess.run(["uv", "sync"], cwd=target, timeout=1800).returncode != 0:
+            raise RuntimeError("`uv sync` failed: its reason is above.")
+    except (RuntimeError, OSError, subprocess.TimeoutExpired) as e:
         typer.echo(str(e) if isinstance(e, RuntimeError) else describe_error(e))
-        if private and not cloned and isinstance(e, RuntimeError):  # git could not clone it
-            shutil.rmtree(target, ignore_errors=True)
-            # run_command chains the cause when git is missing or timed out: that is not about access
-            if e.__cause__ is None:
-                ask = quote(f"Access to {course['title']}. My GitHub: ")
-                typer.echo(f"{course['title']} is private: the repo is for mentees.")
-                typer.echo("Ask Mark for access and give your GitHub username:")
-                typer.echo(f"  https://markmentorship.com/?stuck={ask}#note")
-                typer.echo("After you are added, run `gh auth login` and try again.")
+        if not cloned and isinstance(e, RuntimeError):  # git could not clone it
+            shutil.rmtree(target, ignore_errors=True)  # a half-made folder would block the next try
+            # run_command chains the cause when git is missing or timed out: git gave no reason then
+            for line in _clone_advice(str(e), course) if e.__cause__ is None else []:
+                typer.echo(line)
         elif target.exists():
             typer.echo(f"The course was cloned. To finish: cd {target} && uv sync")
         raise typer.Exit(1)

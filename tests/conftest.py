@@ -26,7 +26,7 @@ def clean_environment(monkeypatch):
 def opened(monkeypatch):
     """URLs the code tried to open in a browser."""
     urls = []
-    monkeypatch.setattr(webbrowser, "open", urls.append)
+    monkeypatch.setattr(webbrowser, "open", lambda url: urls.append(url) or True)
     return urls
 
 

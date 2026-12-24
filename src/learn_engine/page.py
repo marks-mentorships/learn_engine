@@ -1,10 +1,36 @@
-"""Build the one-page HTML index of a course."""
+"""Build the one-page HTML index of a course, and open a page or a file for the learner."""
 
 import html
+import subprocess
+import webbrowser
 from pathlib import Path
 from urllib.parse import quote
 
+from learn_engine import curriculum
+from learn_engine.commands import run_command
 from learn_engine.course import Course
+
+
+def open_page(path: Path) -> bool:
+    """Open an .html page in the browser, any other file in VS Code. False when nothing took it.
+
+    Print the path before calling this: the page can fail to show without any error, and `code` can be slow.
+    """
+    path = path.resolve()
+    try:
+        if path.suffix != ".html":
+            run_command(["code", str(path)], cwd=path.parent, timeout=30)
+            return True
+        if curriculum.detect_platform() == "wsl":
+            # Python finds no browser on WSL (wslview is gone from Ubuntu), and Windows cannot read a /home path
+            windows_path = run_command(["wslpath", "-w", str(path)], cwd=path.parent, timeout=10).strip()
+            # not run_command: explorer.exe exits 1 also when it opened the page
+            subprocess.run(["explorer.exe", windows_path], cwd=path.parent, timeout=30,
+                           stdin=subprocess.DEVNULL, capture_output=True)
+            return True
+        return webbrowser.open(path.as_uri())
+    except (RuntimeError, OSError, subprocess.TimeoutExpired):
+        return False
 
 # draw-like-me style: ink on white, handwriting, violet highlighter, one blue accent
 STYLE = """

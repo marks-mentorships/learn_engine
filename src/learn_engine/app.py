@@ -58,11 +58,7 @@ def run(
         return item
 
     def jump_to(target: str) -> None:
-        if target.isdecimal():
-            position = int(target)
-            item = course.items[position - 1] if 1 <= position <= len(course.items) else None
-        else:
-            item = course.get_item(target)
+        item = course.find_item(target)
         if item is None:
             console.print(f"\n[red]No lesson at '{escape(target)}'.[/] "
                           f"Run [bold]{escape(name)} list[/] to see valid positions and ids.\n")
