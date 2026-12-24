@@ -49,8 +49,10 @@ def _clone_advice(error: str, course: dict) -> list[str]:
     """What to do about git's reason for a failed clone. Nothing when the reason says it all."""
     private = course["visibility"] == "private"
     if "could not read Username" in error or "Authentication failed" in error:
-        advice = ["Git is not signed in to GitHub. "
-                  "Run `gh auth login` (get it at https://cli.github.com), then try again."]
+        advice = [
+            "Git is not signed in to GitHub. Run `gh auth login`, then try again.",
+            "No `gh` yet? Get it at https://cli.github.com",
+        ]
     elif private and ("not found" in error or "returned error: 403" in error):
         ask = quote(f"Access to {course['title']}. My GitHub: ")
         advice = [
@@ -80,7 +82,7 @@ def install(
     target = directory.expanduser().resolve() / slug
     start = f"cd {target} && uv run {course['command']}"
     if target.exists():
-        typer.echo(f"{target} already exists. If it is the course, start it with: {start}")
+        typer.echo(f"{target} already exists. If it is the course, start it with:\n  {start}")
         typer.echo("To install the course somewhere else, use --dir.")
         raise typer.Exit(1)
     try:
@@ -93,8 +95,8 @@ def install(
         raise typer.Exit(1)
     except OSError as e:
         no_git = isinstance(e, FileNotFoundError)
-        typer.echo("Git is not installed. On a Mac run `xcode-select --install`, on Ubuntu or WSL "
-                   "`sudo apt install git`. Then try again." if no_git else describe_error(e))
+        typer.echo("Git is not installed. Install it, then try again:\n  Mac: xcode-select --install\n"
+                   "  Ubuntu or WSL: sudo apt install git" if no_git else describe_error(e))
         raise typer.Exit(1)
     typer.echo("Installing with uv sync ...")
     # uv draws its own progress. VIRTUAL_ENV is this course's environment under `uv run learn`: uv would warn about it.
@@ -105,7 +107,7 @@ def install(
         typer.echo(describe_error(e))
         installed = False
     if not installed:
-        typer.echo(f"The course is downloaded but not installed. To finish: cd {target} && uv sync")
+        typer.echo(f"The course is downloaded but not installed. To finish, run:\n  cd {target} && uv sync")
         raise typer.Exit(1)
     typer.echo(f"Done. Start with: {start}")
 
