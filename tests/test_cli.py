@@ -4,6 +4,7 @@ import os
 import pty
 import re
 import select
+import signal
 import subprocess
 import sys
 import time
@@ -133,7 +134,7 @@ def test_the_last_item_leads_back_to_unfinished_ones(cli, root, progress):
     assert saved(root)[0] == "make_report"
     progress("goodbye", "welcome", "say_hello", "recap", "make_report", "skipped:make_report")
     out = cli(keys="n\nc\nq\n")  # no certificate while an exercise is unfinished
-    assert "1 exercise is not finished yet" in out and "4. Make a report" in out and "completed all exercises" not in out
+    assert "1 exercise left before" in out and "4. Make a report" in out and "completed all exercises" not in out
     assert "Unknown command: 'c'" in out and not (root / "certificate.html").exists()
     assert saved(root)[0] == "COMPLETED"
     cli(keys="g\nq\n")
@@ -144,7 +145,7 @@ def test_the_finish_screen_lists_what_is_left_and_goes_there(cli, root, progress
     everything = ["welcome", "say_hello", "recap", "make_report", "goodbye"]
     progress("COMPLETED", *everything, "skipped:say_hello", "skipped:make_report")
     out = cli(keys="g 9\ng 4\nq\n")
-    assert "2 exercises are not finished yet" in out and "2. Say hello [learn]" in out and "4. Make a report" in out
+    assert "2 exercises left before" in out and "2. Say hello [learn]" in out and "4. Make a report" in out
     assert "No item '9'" in out and saved(root)[0] == "make_report"
     (root / "exercises" / "say_hello.py").write_text(SOLVED)
     out = cli(keys="g\nv\nq\n")  # from 4 to 2: past the end it starts again at the first item
@@ -155,6 +156,20 @@ def test_the_finish_screen_lists_what_is_left_and_goes_there(cli, root, progress
     progress("COMPLETED", *everything, *(f"more_{i}" for i in range(12)), *(f"skipped:more_{i}" for i in range(12)))
     out = cli(keys="q\n")
     assert "15. More 9" in out and "More 10" not in out and "and 2 more: demo-learn list" in out
+
+
+def test_the_finish_screen_keeps_progress_made_in_another_terminal(cli, root, progress, monkeypatch):
+    done = ["welcome", "say_hello", "recap", "make_report", "goodbye"]
+    progress("COMPLETED", *done, "skipped:say_hello", "skipped:make_report")
+
+    def second_terminal_then_go():
+        progress("COMPLETED", *done, "verified:say_hello", "skipped:make_report")
+        monkeypatch.setattr("builtins.input", lambda: "q")
+        return "g"
+
+    monkeypatch.setattr("builtins.input", second_terminal_then_go)
+    cli()
+    assert saved(root) == ["make_report", *done, "verified:say_hello", "skipped:make_report"]
 
 
 def test_a_finished_course_offers_the_certificate(cli, root, opened, progress):
@@ -185,23 +200,27 @@ def test_the_finish_screen_names_the_next_course(cli, progress, name, following)
 
 
 def test_go_key_jumps_to_the_next_unfinished_item_or_to_a_number(cli, root, progress):
-    out = cli(keys="g 5\nq\n")
-    first, last = (line for line in out.splitlines() if ":quit, then" in line)
+    assert " g:" not in cli(keys="g 5\nq\n")  # shown on finished items only: on a new one n does the same
     assert saved(root)[0] == "goodbye"
-    assert " g:" not in first and " g:next-unfinished" in last  # not shown while it only does what n does
     out = cli(keys="g recap\ng 9\nq\n")
     assert saved(root)[0] == "recap" and "No item '9'" in out
     progress("welcome", "welcome", "say_hello", "recap", "goodbye", "skipped:say_hello")
-    cli(keys="g\nq\n")
+    assert "g:next-unfinished" in cli(keys="g\nq\n")
     assert saved(root)[0] == "say_hello"  # a skipped exercise is not finished
     cli(keys="g\nq\n")
     assert saved(root)[0] == "make_report"
     progress("make_report", "welcome", "say_hello", "recap", "goodbye")
-    out = cli(keys="g\nq\n")
-    assert "only unfinished item" in out and " g:" not in out
+    assert "only unfinished item" in cli(keys="g\nq\n")
     progress("welcome", "welcome", "say_hello", "recap", "make_report", "goodbye")
-    out = cli(keys="g\nq\n")
-    assert "g:finish" in out and "completed all exercises" in out and saved(root)[0] == "COMPLETED"
+    assert "completed all exercises" in cli(keys="g\nq\n") and saved(root)[0] == "COMPLETED"
+
+
+def test_go_key_finishes_a_lesson_and_leaves_an_exercise_open(cli, root, progress):
+    cli(keys="g\ng\nq\n")
+    assert saved(root) == ["recap", "welcome"]
+    progress("recap", "welcome", "say_hello", "make_report")
+    out = cli(keys="g\nq\nq\n")  # recap ends stage 0. make_report, after it, is finished
+    assert "Time for a quick quiz" in out and saved(root)[0] == "goodbye"
 
 
 SLOW_COURSE = """
@@ -213,7 +232,8 @@ class Slow(engine.BaseVerifier):
     def verify(self, path):
         text = Path(path).read_text()
         print("the check read the file", flush=True)
-        time.sleep(1)
+        while not Path("go").exists():
+            time.sleep(0.01)
         return engine.VerifyResult(path, True, tests=[engine.TestResult("says hello", "hello" in text)])
 
 engine.run(sys.argv.pop(), name="demo-learn", verifiers={"local": Slow})()
@@ -227,14 +247,16 @@ class Terminal:
         self.out = ""
         self.pid, self.fd = pty.fork()
         if self.pid == 0:
+            signal.signal(signal.SIGINT, signal.SIG_DFL)  # tests that run in the background ignore Ctrl-C
             os.execv(sys.executable, [sys.executable, "-c", SLOW_COURSE, str(root)])
 
-    def expect(self, text, seconds=60):
+    def expect(self, text):
         """Read until `text` shows. Returns what came before it."""
-        end = time.time() + seconds
         while text not in self.out:
-            assert time.time() < end and select.select([self.fd], [], [], end - time.time())[0], self.out
-            self.out += os.read(self.fd, 4096).decode(errors="replace")
+            assert select.select([self.fd], [], [], 120)[0], self.out  # seconds without a sign of life
+            data = os.read(self.fd, 4096)
+            assert data, self.out  # the course is gone
+            self.out += data.decode(errors="replace")
         before, self.out = self.out.split(text, 1)
         return before
 
@@ -245,6 +267,7 @@ class Terminal:
 def test_autocheck_in_a_real_terminal(root, progress, monkeypatch):
     progress("say_hello", "welcome")
     exercise = root / "exercises" / "say_hello.py"
+    monkeypatch.chdir(root)
     monkeypatch.setenv("TERM", "dumb")  # plain text: no colours, no spinner
     window = Terminal(root)
     assert "w:autocheck" in window.expect("Enter ? ")
@@ -256,7 +279,8 @@ def test_autocheck_in_a_real_terminal(root, progress, monkeypatch):
     window.expect("the check read the file")
     draft = root / "draft.py"
     draft.write_text(SOLVED)
-    draft.replace(exercise)  # some editors save this way. The first check still runs
+    draft.replace(exercise)  # some editors save this way
+    (root / "go").touch()  # until now the first check was still running
     assert "Verifying" not in window.expect("Fix and save to retry")  # one check at a time
     window.expect("Verifying say_hello")
     window.expect("Exercise passed")
@@ -270,7 +294,7 @@ def test_autocheck_in_a_real_terminal(root, progress, monkeypatch):
     window.keys("\x03")
     assert "Verifying" not in window.expect("Autocheck is off")
     window.expect("Enter ? ")
-    window.keys("\x03")
+    window.keys("\x03\n")  # Enter too: Python holds a Ctrl-C that comes just before input() until a line ends
     window.expect("See you next time!")
     assert os.waitpid(window.pid, 0)[1] == 0
 

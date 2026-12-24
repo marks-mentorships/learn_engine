@@ -136,7 +136,7 @@ stages:
 
 Paths are free, so lessons can sit in one flat folder or in `stageN/` folders.
 
-**Keys.** `e` opens the item's `exercise:` file: an `.html` page in the browser, any other file in VS Code when `code` is on the PATH. It always prints the path. `h` shows one hint per press, in order, so the answer belongs in the last hint.
+**Keys.** `e` opens the item's `exercise:` file: an `.html` page in the browser, any other file in VS Code when `code` is on the PATH. It always prints the path. `w` checks that file each time the learner saves it, until `w` or Ctrl-C; an `.html` exercise is a page to read, so `w` is not offered there. `h` shows one hint per press, in order, so the answer belongs in the last hint. `g` goes to the next unfinished item, `g 12` to item 12.
 
 **Quizzes.** A stage ends with the quiz files its items name. A file that several items name is asked once. A learner who goes back and passes the end of a stage again is not asked again. `<name>-learn quiz` asks the quizzes of all stages, and `--stage 2` only those of one stage, counted from 0. Options are shuffled when shown, always in the same order for one question id; True and False keep their order. In an explanation, write "option b" for the option with key `b`: the engine changes it to the letter the learner saw. Do not write "the first option", "all of the above", or "option a" where "a" is only the article.
 
@@ -154,7 +154,7 @@ The format is a contract with learners who already have progress: the current it
 
 ## Certificate, doctor and the `learn` command
 
-`<name>-learn certificate` writes `certificate.html` in the course root once every exercise is done and not skipped (`--preview` any time, `--name` to skip the question). The page draws a 1200x627 picture with a Download PNG button.
+`<name>-learn certificate` writes `certificate.html` in the course root once every exercise is done and not skipped (`--preview` any time, `--name` to skip the question). The page draws a 1200x627 picture with a Download PNG button. The finish screen offers it too, or lists the exercises that are left, and names the next course in the catalogue.
 
 `<name>-learn doctor` checks the optional `requires:` block of `curriculum.yaml`:
 

@@ -75,3 +75,8 @@ def mark_skipped(state: dict, item_id: str) -> None:
 
 def is_skipped(state: dict, item_id: str) -> bool:
     return item_id in state["skipped"]
+
+
+def is_unfinished(state: dict, item_id: str) -> bool:
+    # A skipped exercise is marked done, so the learner can move on, but it is not finished.
+    return is_skipped(state, item_id) or not is_done(state, item_id)

@@ -105,12 +105,8 @@ document.getElementById("download").addEventListener("click", () => {
 
 
 def unfinished_exercises(course: Course, state: dict) -> list[CurriculumItem]:
-    """Exercises the learner has not finished. A skipped one is also marked done, but does not count."""
-    return [
-        item for item in course.items
-        if item.type == "exercise"
-        and (st.is_skipped(state, item.id) or not (st.is_done(state, item.id) or st.is_verified(state, item.id)))
-    ]
+    """Exercises the learner has not finished. A skipped one does not count as finished."""
+    return [item for item in course.items if item.type == "exercise" and st.is_unfinished(state, item.id)]
 
 
 def course_title(course: Course) -> str:
