@@ -170,7 +170,7 @@ def test_the_stage_quiz_is_asked_once(cli, root, progress):
     path.write_text(path.read_text().replace("      - id: recap\n", "      - id: recap\n        verifier: ok\n"))
     progress("recap", "welcome", "say_hello")
     passing = {"ok": verifier(VerifyResult("x", True, tests=[TestResult("t", True)]))}
-    assert "Time for a quick quiz" in cli(keys="v\nn\nq\n", verifiers=passing)  # passed, and at the stage end for the first time
+    assert "Time for a quick quiz" in cli(keys="v\nn\nq\n", verifiers=passing)  # passed, first time at the stage end
 
 
 # --- The keys ---
@@ -181,7 +181,8 @@ def test_hint_key_gives_one_more_hint_each_time(cli, progress):
     assert "Hint 1 of 2" in out and "(1 left)" in out and "Hint 2" not in out
     out = cli(keys="h\np\nn\nh\nq\n")  # the count stays with the exercise while the learner looks elsewhere
     assert "Hint 2 of 2" in out and "last hint" in out and "Hints for say_hello" not in out
-    assert "Hints for say_hello" in cli(keys="h\nh\nh\nq\n")  # after the last one, all of them together
+    out = cli(keys="h\nh\nh\nq\n")  # after the last one, all of them together
+    assert "Hint 1 of 2" in out and "Hint 2 of 2" in out and "Hints for say_hello" in out
     out = cli("hint")
     assert "Hint 1" in out and "Hint 2" in out  # the command still prints every hint
     progress("make_report", "welcome", "say_hello", "recap")
@@ -242,7 +243,7 @@ def test_a_spinner_shows_while_a_check_runs(cli, progress, monkeypatch):
     progress("say_hello", "welcome")
     assert "Ctrl-C stops the check" not in cli("verify", verifiers={"local": Slow})  # plain when not a terminal
     monkeypatch.setenv("TERM", "xterm")
-    monkeypatch.setattr(session, "console", Console(emoji=False, force_terminal=True))
+    monkeypatch.setattr(session, "console", Console(emoji=False, force_terminal=True, force_interactive=True))
     out = cli("verify", verifiers={"local": Slow})
     assert "Ctrl-C stops the check" in out and "Exercise passed" in out
 

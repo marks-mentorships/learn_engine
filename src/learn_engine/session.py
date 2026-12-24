@@ -101,7 +101,7 @@ def action_read(item: CurriculumItem) -> None:
     webbrowser.open(path.resolve().as_uri())
 
 
-def action_exercise(item: CurriculumItem) -> None:
+def action_open_exercise(item: CurriculumItem) -> None:
     """Open the exercise file: a page in the browser, any other file in VS Code. Always print where it is."""
     path = item.exercise_path
     if not path or not path.exists():
@@ -139,7 +139,7 @@ def action_verify(course: Course, item: CurriculumItem, state: dict) -> bool:
         console.print("\n[dim]Nothing to verify for this item. Press [bold]n[/] to advance.[/]")
         return False
     console.print(f"\nVerifying [cyan]{escape(item.id)}[/]...")
-    with console.status("[dim]Ctrl-C stops the check.[/]", spinner="line"):  # "line" is ASCII: the engine prints no icons
+    with console.status("[dim]Ctrl-C stops the check.[/]", spinner="line"):  # "line" is ASCII: no icons in the engine
         result = run_verifier(course, item)
 
     if not result.syntax_ok:
@@ -375,7 +375,7 @@ def interactive_session(course: Course) -> None:
         elif cmd == "l":
             action_read(item)
         elif cmd == "e":
-            action_exercise(item)
+            action_open_exercise(item)
         elif cmd == "v":
             try:
                 action_verify(course, item, state)
