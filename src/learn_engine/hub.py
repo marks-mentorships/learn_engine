@@ -50,7 +50,9 @@ def _clone_advice(error: str, course: dict) -> list[str]:
     private = course["visibility"] == "private"
     if "could not read Username" in error or "Authentication failed" in error:
         advice = [
-            "Git is not signed in to GitHub. Run `gh auth login`, then try again.",
+            "Git is not signed in to GitHub. Run these two commands, then try again:",
+            "  gh auth login",
+            "  gh auth setup-git",  # gh auth login does this only for those who pick HTTPS
             "No `gh` yet? Get it at https://cli.github.com",
         ]
     elif private and ("not found" in error or "returned error: 403" in error):

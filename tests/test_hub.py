@@ -69,7 +69,8 @@ def test_install_refuses_an_unknown_course(tmp_path, calls):
 
 
 ASK = "https://markmentorship.com/?stuck=Access%20to%20Learn%20CI/CD.%20My%20GitHub%3A%20#note"
-SIGN_IN, NETWORK, INVITED = "gh auth login", "Check your internet connection", "orgs/marks-mentorships/invitation"
+SIGN_IN = "  gh auth login\n  gh auth setup-git\n"  # the first alone does not help those who pick SSH
+NETWORK, INVITED = "Check your internet connection", "orgs/marks-mentorships/invitation"
 PRIVATE_COURSE = "Learn CI/CD is private"
 
 
