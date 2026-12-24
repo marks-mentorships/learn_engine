@@ -200,7 +200,7 @@ def test_the_finish_screen_names_the_next_course(cli, progress, name, following)
 
 
 def test_go_key_jumps_to_the_next_unfinished_item_or_to_a_number(cli, root, progress):
-    assert " g:" not in cli(keys="g 5\nq\n")  # shown on finished items only: on a new one n does the same
+    assert " g:" not in cli(keys="g 5\nq\n")  # not offered here: n does the same
     assert saved(root)[0] == "goodbye"
     out = cli(keys="g recap\ng 9\nq\n")
     assert saved(root)[0] == "recap" and "No item '9'" in out
