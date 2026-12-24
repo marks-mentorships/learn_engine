@@ -1,10 +1,50 @@
-"""Build the one-page HTML index of a course."""
+"""Build the one-page HTML index of a course, and open a page or a file for the learner."""
 
 import html
+import shutil
+import subprocess
+import webbrowser
 from pathlib import Path
 from urllib.parse import quote
 
+from rich.console import Console
+from rich.markup import escape
+
+from learn_engine import curriculum
+from learn_engine.commands import run_command
 from learn_engine.course import Course
+
+
+def _windows_path(page: Path) -> str:
+    """The page's path as a Windows browser needs it, or "" when this is not WSL."""
+    if curriculum.detect_platform() != "wsl":
+        return ""
+    try:
+        return run_command(["wslpath", "-w", str(page)], cwd=page.parent, timeout=10).strip()
+    except RuntimeError:  # a container on a Windows machine looks like WSL and has no wslpath
+        return ""
+
+
+def open_page(console: Console, path: Path, what: str) -> None:
+    """Print where `path` is, then open it: a page in the browser, any other file in VS Code."""
+    path = path.resolve()
+    is_page = path.suffix == ".html"
+    windows = _windows_path(path) if is_page else ""
+    if is_page or shutil.which("code"):
+        how = f"Opening {what} in {'browser' if is_page else 'VS Code'}. If nothing opens, open this file yourself:"
+    else:
+        how = f"Open the {what} in your editor:"
+    # First the path: `code` can take seconds, and a browser can fail to show the page without an error.
+    console.print(f"\n[dim]{how}[/]\n[cyan]{escape(windows or str(path))}[/]", soft_wrap=True, highlight=False)
+    try:
+        if is_page and not windows:
+            webbrowser.open(path.as_uri())
+        else:  # the exit code says nothing: explorer.exe gives 1 also when it opened the page
+            subprocess.run(["explorer.exe", windows] if windows else ["code", str(path)],
+                           stdin=subprocess.DEVNULL, capture_output=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired, KeyboardInterrupt):  # Ctrl-C ends the wait, not the course
+        pass
+
 
 # draw-like-me style: ink on white, handwriting, violet highlighter, one blue accent
 STYLE = """

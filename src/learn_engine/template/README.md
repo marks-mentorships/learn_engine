@@ -17,7 +17,7 @@ uv run __COMMAND__
 
 ## Keys and commands
 
-In the course: `l` opens the lesson, `n` moves on, `v` checks your exercise, `h` shows a hint.
+In the course: `l` opens the lesson, `e` opens the exercise, `v` checks it, `w` checks it each time you save, `h` shows one hint per press, `n` moves on, `g` goes to the next item you have not finished.
 
 | Command | What it does |
 |---|---|

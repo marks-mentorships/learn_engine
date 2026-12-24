@@ -2,16 +2,17 @@
 
 import html
 import json
-import webbrowser
 from datetime import date
 from pathlib import Path
 
 import typer
+from rich.console import Console
 
 from learn_engine import state as st
 from learn_engine.catalogue import load_catalogue
 from learn_engine.course import Course
 from learn_engine.curriculum import CurriculumItem
+from learn_engine.page import open_page
 
 PAGE = """<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>__TITLE__</title>
@@ -104,16 +105,21 @@ document.getElementById("download").addEventListener("click", () => {
 
 
 def unfinished_exercises(course: Course, state: dict) -> list[CurriculumItem]:
-    """Exercises the learner has not finished. A skipped one is also marked done, but does not count."""
-    return [
-        item for item in course.items
-        if item.type == "exercise"
-        and (st.is_skipped(state, item.id) or not (st.is_done(state, item.id) or st.is_verified(state, item.id)))
-    ]
+    """Exercises the learner has not finished. A skipped one does not count as finished."""
+    return [item for item in course.items if item.type == "exercise" and st.is_unfinished(state, item.id)]
 
 
 def course_title(course: Course) -> str:
     return next((c["title"] for c in load_catalogue() if c["command"] == course.name), course.name)
+
+
+def next_courses(course: Course) -> list[dict]:
+    """The catalogue entry after this course and, when only mentees can have that one, also the next public one."""
+    catalogue = load_catalogue()
+    here = next((i for i, c in enumerate(catalogue) if c["command"] == course.name), len(catalogue))
+    after = catalogue[here + 1:]
+    public = [c for c in after if c["visibility"] == "public"]
+    return [c for c in after if c in (after[0], *public[:1])]
 
 
 def write_certificate(course: Course, learner: str, preview: bool) -> Path:
@@ -157,5 +163,4 @@ def register(app: typer.Typer, course: Course) -> None:
             typer.echo("A name is needed.")
             raise typer.Exit(1)
         out = write_certificate(course, learner, preview=bool(left))
-        typer.echo(str(out))
-        webbrowser.open(out.as_uri())
+        open_page(Console(emoji=False), out, "certificate")

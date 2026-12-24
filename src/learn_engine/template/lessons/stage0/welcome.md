@@ -7,9 +7,12 @@ This course runs in your terminal. You read a page, do an exercise, and check it
 | Key | What it does |
 |---|---|
 | `l` | opens the lesson |
-| `n` | goes to the next item |
+| `e` | opens the exercise |
 | `v` | checks your exercise |
-| `h` | shows a hint |
+| `w` | checks it each time you save the file. Press `w` again to stop |
+| `h` | shows one hint. Press `h` again for the next one |
+| `n` | goes to the next item |
+| `g` | goes to the next item you have not finished |
 
 ## Functions
 

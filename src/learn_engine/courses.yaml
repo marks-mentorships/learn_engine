@@ -1,4 +1,5 @@
 # The course catalogue behind `learn list`, `learn install` and certificate titles.
+# Keep the order of marklearndata.com/courses/: a finished course names the one after it.
 courses:
   - slug: learn_terminal
     title: Learn Terminal
@@ -12,31 +13,6 @@ courses:
     description: Git and GitHub from git init to pull requests, rebasing and Actions.
     visibility: public
     url: https://github.com/marks-mentorships/learn_git_github
-  - slug: learn_dbt
-    title: Learn dbt
-    command: dbt-learn
-    description: dbt models and tests against a local DuckDB warehouse.
-    visibility: private
-  - slug: learn_airflow
-    title: Learn Airflow
-    command: airflow-learn
-    description: Apache Airflow from your first DAG to production patterns.
-    visibility: private
-  - slug: learn_spark
-    title: Learn Spark
-    command: spark-learn
-    description: Apache Spark exercises on a local Docker cluster.
-    visibility: private
-  - slug: learn_snowflake
-    title: Learn Snowflake
-    command: snowflake-learn
-    description: Snowflake SQL checked against your own trial account.
-    visibility: private
-  - slug: learn_ai_agents
-    title: Learn AI Agents
-    command: ai-agents-learn
-    description: Use coding agents on data and build a small one yourself.
-    visibility: private
   - slug: learn_sql
     title: Learn SQL
     command: sql-learn
@@ -55,6 +31,16 @@ courses:
     description: Images, containers and Compose for data projects.
     visibility: public
     url: https://github.com/marks-mentorships/learn_docker
+  - slug: learn_dbt
+    title: Learn dbt
+    command: dbt-learn
+    description: dbt models and tests against a local DuckDB warehouse.
+    visibility: private
+  - slug: learn_snowflake
+    title: Learn Snowflake
+    command: snowflake-learn
+    description: Snowflake SQL checked against your own trial account.
+    visibility: private
   - slug: learn_ingestion
     title: Learn Ingestion
     command: ingestion-learn
@@ -73,10 +59,15 @@ courses:
     description: Turn modeled data into dashboards people can read.
     visibility: public
     url: https://github.com/marks-mentorships/learn_dashboards
-  - slug: learn_capstone
-    title: Learn Capstone
-    command: capstone-learn
-    description: Build one data pipeline from source to dashboard.
+  - slug: learn_airflow
+    title: Learn Airflow
+    command: airflow-learn
+    description: Apache Airflow from your first DAG to production patterns.
+    visibility: private
+  - slug: learn_spark
+    title: Learn Spark
+    command: spark-learn
+    description: Apache Spark exercises on a local Docker cluster.
     visibility: private
   - slug: learn_streaming
     title: Learn Streaming
@@ -92,4 +83,14 @@ courses:
     title: Learn CI/CD
     command: cicd-learn
     description: Test and ship data projects automatically.
+    visibility: private
+  - slug: learn_ai_agents
+    title: Learn AI Agents
+    command: ai-agents-learn
+    description: Use coding agents on data and build a small one yourself.
+    visibility: private
+  - slug: learn_capstone
+    title: Learn Capstone
+    command: capstone-learn
+    description: Build one data pipeline from source to dashboard.
     visibility: private

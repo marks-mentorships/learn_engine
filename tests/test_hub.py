@@ -1,6 +1,4 @@
-import os
 import shutil
-import subprocess
 
 import pytest
 from typer.testing import CliRunner
@@ -20,24 +18,33 @@ def learn(*args, exit_code=0):
 
 
 @pytest.fixture
-def calls(monkeypatch):
-    """Stands in for git and uv: a clone makes the folder, nothing touches the network."""
-    seen = []
-    monkeypatch.setenv("GIT_TERMINAL_PROMPT", "1")  # install sets both: monkeypatch puts them back
-    monkeypatch.setenv("GCM_INTERACTIVE", "auto")
+def calls(tmp_path, monkeypatch):
+    """Stand-ins for git and uv on the PATH: a clone makes the folder, nothing touches the network.
 
-    def fake(args, cwd, timeout):
-        seen.append((args, cwd))
-        if args[:2] == ["git", "clone"]:
-            (cwd / args[3].rsplit("/", 1)[1]).mkdir()
+    Returns a function that gives the commands that ran.
+    """
+    log = tmp_path / "calls.log"
+    monkeypatch.setenv("CALLS", str(log))
+    monkeypatch.setenv("PATH", f"{tmp_path / 'bin'}:/usr/bin:/bin")
+    monkeypatch.setenv("VIRTUAL_ENV", "/another/course/.venv")
+    stand_in(tmp_path, "git", 'mkdir "$4"; echo "Receiving objects: 100%" >&2')
+    stand_in(tmp_path, "uv", 'echo "in $PWD, VIRTUAL_ENV=$VIRTUAL_ENV" >> "$CALLS"')
+    return lambda: log.read_text().splitlines() if log.exists() else []
 
-    monkeypatch.setattr(hub, "run_command", fake)
-    return seen
+
+def stand_in(tmp_path, name, script):
+    path = tmp_path / "bin" / name
+    path.parent.mkdir(exist_ok=True)
+    path.write_text(f'#!/bin/sh\necho "{name} $*" >> "$CALLS"\n{script}\n')
+    path.chmod(0o755)
 
 
 def test_catalogue():
     courses = load_catalogue()
-    assert len(courses) == 17 == len({c["slug"] for c in courses})
+    # the order of marklearndata.com/courses/: the finish screen names the course after this one
+    assert " ".join(c["slug"].removeprefix("learn_") for c in courses) == (
+        "terminal git_github sql python docker dbt snowflake ingestion data_modeling dashboards "
+        "airflow spark streaming terraform cicd ai_agents capstone")
     private = {c["slug"] for c in courses if c["visibility"] == "private"}
     assert private == {"learn_" + name for name in PRIVATE}
     assert all(("url" in c) == (c["slug"] not in private) for c in courses)
@@ -46,84 +53,75 @@ def test_catalogue():
     assert "learn_cicd" in out and "github.com/marks-mentorships/learn_dbt" not in out
 
 
-def test_install(tmp_path, calls):
-    target = tmp_path.resolve() / "learn_sql"
-    out = learn("install", "learn_sql", "--dir", tmp_path)
-    assert calls == [
-        (["git", "clone", "https://github.com/marks-mentorships/learn_sql", str(target)], target.parent),
-        (["uv", "sync"], target),
-    ]
-    assert "uv run sql-learn" in out
+@pytest.mark.parametrize("slug, command", [("learn_sql", "sql-learn"), ("learn_dbt", "dbt-learn")])
+def test_install(tmp_path, calls, slug, command):
+    target = tmp_path.resolve() / slug
+    out = learn("install", slug, "--dir", tmp_path)
+    assert calls() == [f"git clone --progress https://github.com/marks-mentorships/{slug} {target}",
+                       "uv sync", f"in {target}, VIRTUAL_ENV="]  # uv would warn about another course's environment
+    assert "Receiving objects: 100%" in out and f"cd {target} && uv run {command}" in out
+    assert "is private" not in out
 
 
 def test_install_refuses_an_unknown_course(tmp_path, calls):
     assert "No course called" in learn("install", "nope", "--dir", tmp_path, exit_code=1)
-    assert not calls
+    assert not calls()
 
 
-def test_install_private_course_with_access(tmp_path, calls):
-    slug, target = "learn_dbt", tmp_path.resolve() / "learn_dbt"
-    out = learn("install", slug, "--dir", tmp_path)
-    assert calls == [
-        (["git", "clone", f"https://github.com/marks-mentorships/{slug}", str(target)], target.parent),
-        (["uv", "sync"], target),
-    ]
-    assert "uv run dbt-learn" in out and "Ask Mark" not in out
+ASK = "https://markmentorship.com/?stuck=Access%20to%20Learn%20CI/CD.%20My%20GitHub%3A%20#note"
+SIGN_IN = "  gh auth login\n  gh auth setup-git\n"  # the first alone does not help those who pick SSH
+NETWORK, INVITED = "Check your internet connection", "orgs/marks-mentorships/invitation"
+PRIVATE_COURSE = "Learn CI/CD is private"
 
 
-def test_install_private_course_without_access(tmp_path, monkeypatch, calls):
-    clone = hub.run_command
-
-    def fail_clone(args, cwd, timeout):
-        clone(args, cwd, timeout)  # leaves a half-made folder
-        assert os.environ["GIT_TERMINAL_PROMPT"] == "0" and os.environ["GCM_INTERACTIVE"] == "never"
-        raise RuntimeError("`git clone` failed: fatal: could not read Username")
-
-    monkeypatch.setattr(hub, "run_command", fail_clone)
-    out = learn("install", "learn_cicd", "--dir", tmp_path, exit_code=1)
-    assert len(calls) == 1 and not (tmp_path / "learn_cicd").exists()
-    assert "could not read Username" in out and "Learn CI/CD is private" in out
-    assert "https://markmentorship.com/?stuck=Access%20to%20Learn%20CI/CD.%20My%20GitHub%3A%20#note" in out
-    assert "gh auth login" in out
-
-
-@pytest.mark.parametrize("error, cause", [
-    (FileNotFoundError(2, "No such file or directory", "git"), "`git` was not found"),
-    (subprocess.TimeoutExpired(["git", "clone"], 600), "took longer than 600 seconds"),
+@pytest.mark.parametrize("slug, reason, shown", [
+    ("learn_cicd", "repository 'https://github.com/x/' not found", {PRIVATE_COURSE, INVITED, ASK}),
+    ("learn_cicd", "unable to access 'https://github.com/x/': The requested URL returned error: 403",
+     {PRIVATE_COURSE, INVITED, ASK}),
+    ("learn_cicd", "could not read Username for 'https://github.com': terminal prompts disabled",
+     {PRIVATE_COURSE, SIGN_IN}),
+    ("learn_cicd", "Authentication failed for 'https://github.com/x/'", {PRIVATE_COURSE, SIGN_IN}),
+    ("learn_cicd", "unable to access 'https://github.com/x/': Could not resolve host: github.com", {NETWORK}),
+    ("learn_cicd", "unable to access 'https://github.com/x/': The requested URL returned error: 503", {NETWORK}),
+    ("learn_sql", "unable to access 'https://github.com/x/': Failed to connect to github.com port 443", {NETWORK}),
+    ("learn_sql", "early EOF", {NETWORK}),
+    ("learn_cicd", "could not create work tree dir 'x': Permission denied", set()),
 ])
-def test_install_private_course_when_git_did_not_run(tmp_path, monkeypatch, error, cause):
-    """A missing git or a clone that timed out is not about access: the cause is shown, the ask text is not."""
-    def no_git(args, cwd, **kwargs):
-        (tmp_path / "learn_cicd").mkdir()  # a clone that was stopped leaves a half-made folder
-        raise error
+def test_install_says_what_to_do_when_the_clone_fails(tmp_path, calls, slug, reason, shown):
+    stand_in(tmp_path, "git", f"""mkdir "$4"
+echo "$LC_ALL $GIT_TERMINAL_PROMPT $GCM_INTERACTIVE" >> "$CALLS"
+echo "fatal: {reason}" >&2
+exit 128""")
+    out = learn("install", slug, "--dir", tmp_path, exit_code=1)
+    assert calls()[1:] == ["C 0 never"]  # git's English, no password question, no login window, and no uv
+    assert reason in out and not (tmp_path / slug).exists()  # a half-made folder would block the next try
+    assert {a for a in (PRIVATE_COURSE, INVITED, ASK, SIGN_IN, NETWORK) if a in out} == shown
 
-    monkeypatch.setenv("GIT_TERMINAL_PROMPT", "1")
-    monkeypatch.setenv("GCM_INTERACTIVE", "auto")
-    monkeypatch.setattr(subprocess, "run", no_git)  # under the real run_command, which chains the cause
+
+def test_install_without_git(tmp_path, calls, monkeypatch):
+    monkeypatch.setenv("PATH", str(tmp_path))
     out = learn("install", "learn_cicd", "--dir", tmp_path, exit_code=1)
-    assert cause in out and "private" not in out and "Ask Mark" not in out and "was cloned" not in out
-    assert not (tmp_path / "learn_cicd").exists()
+    assert "xcode-select --install" in out and "sudo apt install git" in out and "is private" not in out
 
 
 def test_install_leaves_an_existing_folder_alone(tmp_path, calls):
-    (tmp_path / "learn_sql").mkdir()
-    assert "already exists" in learn("install", "learn_sql", "--dir", tmp_path, exit_code=1)
-    assert not calls
+    target = tmp_path.resolve() / "learn_sql"
+    target.mkdir()
+    out = learn("install", "learn_sql", "--dir", tmp_path, exit_code=1)
+    assert "already exists" in out and f"cd {target} && uv run sql-learn" in out
+    assert not calls()
 
 
-@pytest.mark.parametrize("slug", ["learn_sql", "learn_dbt"])  # a private course keeps its clone too
-def test_install_says_how_to_finish_when_uv_fails(tmp_path, monkeypatch, calls, slug):
-    clone = hub.run_command
-
-    def fail_sync(args, cwd, timeout):
-        if args[0] == "uv":
-            raise RuntimeError("`uv sync` failed: no network")
-        clone(args, cwd, timeout)
-
-    monkeypatch.setattr(hub, "run_command", fail_sync)
-    out = learn("install", slug, "--dir", tmp_path, exit_code=1)
-    assert "no network" in out and f"cd {tmp_path.resolve() / slug} && uv sync" in out
-    assert (tmp_path / slug).is_dir() and "Ask Mark" not in out
+@pytest.mark.parametrize("uv", ["exit 2", None])  # uv fails and says why, or is not there
+def test_install_says_how_to_finish_when_uv_fails(tmp_path, calls, uv):
+    if uv:
+        stand_in(tmp_path, "uv", "echo 'error: no space left' >&2; " + uv)
+    else:
+        (tmp_path / "bin" / "uv").unlink()
+    out = learn("install", "learn_dbt", "--dir", tmp_path, exit_code=1)
+    assert "not installed" in out and f"cd {tmp_path.resolve() / 'learn_dbt'} && uv sync" in out
+    assert (tmp_path / "learn_dbt").is_dir() and "is private" not in out
+    assert uv or "`uv` was not found" in out
 
 
 def test_status(tmp_path, root, monkeypatch):
