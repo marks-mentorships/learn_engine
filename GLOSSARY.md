@@ -34,6 +34,18 @@ _Avoid_: Test, exam
 A quiz question from an earlier stage, asked again at the end of a later one. The questions the learner missed come first.
 _Avoid_: Repeat, flashcard
 
+**Mastery map**:
+One level from 0 to 5 for each stage, earned from passed exercises and quiz answers. A level needs the one below it.
+_Avoid_: Scoreboard, leaderboard, badges
+
+**Final check**:
+One mixed quiz of up to 20 questions from all stages, taken when the learner chooses. It does not block the certificate.
+_Avoid_: Exam, final test
+
+**Placement test**:
+Up to 5 questions, offered after the first stage in a course that turns it on, to let a learner start at a later stage.
+_Avoid_: Entry test, assessment
+
 **Verifier**:
 The part of a course that decides whether an exercise passes, and says what is wrong when it does not.
 _Avoid_: Checker, grader, validator
@@ -47,5 +59,5 @@ A fixed point where the engine lets a course add its own behaviour.
 _Avoid_: Plugin, callback, extension
 
 **Progress**:
-What the engine remembers about one learner in one course: the current item, which items are finished, verified or skipped, and every quiz answer.
+What the engine remembers about one learner in one course: the current item, which items are finished, verified or skipped, every quiz answer and the score of each final check.
 _Avoid_: State, history, score

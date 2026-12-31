@@ -37,6 +37,7 @@ class Course:
     reset_warning: str = ""
     cover: str = ""
     playground: bool = False
+    placement: bool = False
     seed_env: Mapping[str, str] = field(default_factory=dict)
     root_env: str = "COURSE_ROOT"
     workspace_state_dir: str = ""

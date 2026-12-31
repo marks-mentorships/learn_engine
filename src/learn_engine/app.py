@@ -26,6 +26,7 @@ def run(
     reset_warning: str = "",
     cover: str = "",
     playground: bool = False,
+    placement: bool = False,
     seed_env: Mapping[str, str] | None = None,
     root_env: str = "COURSE_ROOT",
     workspace_state_dir: str = "",
@@ -44,6 +45,7 @@ def run(
         reset_warning=reset_warning,
         cover=cover,
         playground=playground,
+        placement=placement,
         seed_env=seed_env or {},
         root_env=root_env,
         workspace_state_dir=workspace_state_dir,
@@ -123,6 +125,16 @@ def run(
                 raise typer.Exit(1)
             items = course.get_stage_items(stage_ids[stage])
         session.action_quiz(course, items)
+
+    @app.command(name="map")
+    def map_cmd() -> None:
+        """Show your mastery map: a level from 0 to 5 for each stage."""
+        session.action_map(course, course.load_state())
+
+    @app.command()
+    def final() -> None:
+        """Take the final check: up to 20 questions from all stages, the ones you missed first."""
+        session.action_final(course)
 
     @app.command()
     def lint() -> None:
