@@ -254,3 +254,6 @@ def test_placement_is_offered_once_and_stops_at_a_stage_without_questions(cli, r
     assert "placement test of up to 1 question shows" in out and saved(root)[0] == "l2"
     progress("e0", "l0", "e0", "verified:e0")  # back at the end of stage 0 after it was finished once
     assert "placement test" not in cli(keys="n\nq\n", placement=True)
+    progress("e0", "l0")
+    out = cli(keys="s\ny\nq\nq\n", placement=True)  # the exercise of stage 0 skipped: the setup may be missing
+    assert "placement test" not in out and saved(root)[0] == "l1"

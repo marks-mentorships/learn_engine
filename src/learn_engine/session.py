@@ -361,7 +361,7 @@ def placement(course: Course) -> CurriculumItem | None:
     """Offer a test: the hardest question of each stage after the first, until one is missed.
 
     Returns the first item of the stage the learner chose to start at, or None to go on as usual. It is offered
-    when the first stage ends and never before, because that stage sets up the learner's computer.
+    when the first stage is finished and never before, because that stage sets up the learner's computer.
     """
     later = list(stage_questions(course).items())[1:]
     asked = [min(questions, key=lambda q: HARD_FIRST.get(q.difficulty, 1))
@@ -501,7 +501,10 @@ def action_next(
 
     if course.is_last_in_stage(item) and not review:
         run_stage_quiz(course, item.stage_id, state)
-        if course.placement and following and item.stage_id == course.items[0].stage_id:
+        first_stage = course.get_stage_items(course.items[0].stage_id)
+        # Only with the whole first stage finished: a skipped exercise there may be the setup a later stage needs.
+        if course.placement and following and item in first_stage and not any(
+                st.is_unfinished(state, i.id) for i in first_stage):
             following = placement(course) or following
     if following:
         if is_last:
