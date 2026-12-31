@@ -30,14 +30,6 @@ _Avoid_: Tip, solution
 A set of multiple-choice questions about a stage, asked when the learner finishes it. The score does not block progress.
 _Avoid_: Test, exam
 
-**Tutor**:
-An AI that teaches a course by asking questions. The course's tutor skill, or the text the `tutor` command prints, tells it how.
-_Avoid_: Assistant, coach, bot
-
-**Course card**:
-The file in the tutor skill that tells the tutor about one course: its command, its check and its closed files.
-_Avoid_: Config, profile
-
 **Verifier**:
 The part of a course that decides whether an exercise passes, and says what is wrong when it does not.
 _Avoid_: Checker, grader, validator
@@ -45,6 +37,14 @@ _Avoid_: Checker, grader, validator
 **Engine**:
 The program every course shares. It knows how to run a course and nothing about any subject.
 _Avoid_: Framework, template, CLI
+
+**Tutor**:
+An AI that teaches a course by asking questions. The course's tutor skill, or the text the `tutor` command prints, tells it how.
+_Avoid_: Assistant, coach, bot
+
+**Course card**:
+The file in the tutor skill that tells the tutor about one course: its command, its check and its closed files.
+_Avoid_: Config, profile
 
 **Hook**:
 A fixed point where the engine lets a course add its own behaviour.

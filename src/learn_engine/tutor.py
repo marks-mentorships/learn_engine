@@ -41,7 +41,7 @@ def _skill_file(course: Course, name: str) -> str:
 
 def missed_questions(course: Course, state: dict) -> list[str]:
     """The prompts of the quiz questions whose latest answer was wrong. Never an option, answer or explanation."""
-    latest = {question_id: right for question_id, right, _date in state.get("quiz", [])}
+    latest = {answer[0]: answer[1] for answer in state.get("quiz", [])}  # (question id, right, date), oldest first
     missed = [question_id for question_id, right in latest.items() if not right]
     if not missed:
         return []
