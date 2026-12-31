@@ -6,6 +6,7 @@ import random
 import re
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
+from itertools import takewhile
 from pathlib import Path
 from typing import Any
 
@@ -66,6 +67,25 @@ def load_topics(items: Iterable[CurriculumItem]) -> list[Topic]:
     return [load_topic(path) for path in paths]
 
 
+def review_questions(course: Course, state: dict, stage_id: str, k: int = 3) -> list[Question]:
+    """Up to `k` questions from the stages before `stage_id`, those the learner needs most first.
+
+    First the ones whose last answer was wrong, then the ones never answered, then the ones answered
+    right the longest time ago.
+    """
+    own = {item.quiz_path for item in course.get_stage_items(stage_id)}
+    earlier = [item for item in takewhile(lambda item: item.stage_id != stage_id, course.items)
+               if item.quiz_path not in own]
+    # The file holds the answers in the order they were given, so a position is more exact than a date.
+    last = {question_id: (right, position) for position, (question_id, right, _) in enumerate(state.get("quiz", []))}
+
+    def need(q: Question) -> tuple[int, int]:
+        right, position = last.get(q.id, (None, 0))
+        return {False: 0, None: 1, True: 2}[right], position
+
+    return sorted((q for topic in load_topics(earlier) for q in topic.questions), key=need)[:k]
+
+
 # --- Options as the learner sees them ---
 
 def shown_options(q: Question) -> dict[str, str]:
@@ -103,8 +123,14 @@ def check_answer(q: Question, letter: str) -> bool:
 class AnswerOutcome:
     question_id: str
     topic: str
-    correct: bool
+    correct: bool               # the last pick was the right option
     skipped: bool = False
+    tries: int = 1
+
+    @property
+    def first_try(self) -> bool:
+        """Right at the first pick: the only answer that counts as known."""
+        return self.correct and self.tries == 1
 
 
 @dataclass
@@ -115,7 +141,11 @@ class TopicResult:
 
     @property
     def correct(self) -> int:
-        return sum(1 for o in self.outcomes if o.correct)
+        return sum(1 for o in self.outcomes if o.first_try)
+
+    @property
+    def second_try(self) -> int:
+        return sum(1 for o in self.outcomes if o.correct and not o.first_try)
 
     @property
     def total(self) -> int:
@@ -132,24 +162,49 @@ class TopicResult:
 
 # --- Running ---
 
-def _render_question(console: Console, q: Question, idx: int, total: int, topic_title: str) -> None:
+def _render_question(console: Console, q: Question, idx: int, total: int, topic_title: str, tried: str = "") -> None:
+    """Show the question. `tried` is the letter of a wrong first pick: it is shown dimmed."""
     header = f"[cyan][{idx}/{total}][/] [dim]{escape(topic_title)}[/]  ·  [dim]{escape(q.difficulty)}[/]"
-    options = "\n".join(f"  [bold]{letter}[/]) {escape(q.options[oid])}" for letter, oid in shown_options(q).items())
+    if tried:
+        header += "  ·  [yellow]second try[/]"
+    options = "\n".join(
+        ("  [dim]{}) {}[/]" if letter == tried else "  [bold]{}[/]) {}").format(letter, escape(q.options[oid]))
+        for letter, oid in shown_options(q).items()
+    )
     console.print()
     console.print(Panel(f"{header}\n\n{escape(q.prompt)}\n\n{options}", border_style="bright_blue"))
 
 
-def _render_feedback(console: Console, course: Course, q: Question, correct: bool) -> None:
+def _render_lesson(console: Console, course: Course, q: Question) -> None:
+    item = course.get_item(q.related_item)
+    if item and item.lesson_path:
+        console.print(f"[dim]Related lesson:[/] [cyan]{escape(str(item.lesson_path))}[/]")
+
+
+def _render_feedback(console: Console, course: Course, q: Question, correct: bool, tries: int = 1) -> None:
     if correct:
-        console.print("\n[green]PASS: Correct.[/]")
+        console.print(f"\n[green]PASS: Correct{' on the second try' * (tries > 1)}.[/]")
     else:
         letter = next((letter for letter, oid in shown_options(q).items() if oid == q.answer), "?")
         text = escape(q.options.get(q.answer, ""))
         console.print(f"\n[red]FAIL: Incorrect.[/] Answer: [bold]{letter}) {text}[/]")
     console.print(Markdown(relabel(q.explanation, q)))
-    item = course.get_item(q.related_item)
-    if item and item.lesson_path:
-        console.print(f"[dim]Related lesson:[/] [cyan]{escape(str(item.lesson_path))}[/]")
+    _render_lesson(console, course, q)
+
+
+def _read_pick(console: Console, letters: list[str], input_fn: Callable[[], str]) -> str:
+    """What the learner typed: one of `letters`, "s" or "q"."""
+    choices = "/".join(letters)
+    raw = None
+    while raw not in {*letters, "s", "q"}:
+        if raw is not None:
+            console.print(f"[yellow]Type one of: {choices}, s or q.[/]")
+        console.print(f"Answer ({choices}) · [bold]s[/]:skip  [bold]q[/]:quit, then Enter ? ", end="")
+        try:
+            raw = input_fn().strip().lower()
+        except (EOFError, KeyboardInterrupt):
+            raw = "q"
+    return raw
 
 
 def run_topic(
@@ -172,17 +227,20 @@ def run_topic(
     result = TopicResult(topic=topic)
     for i, q in enumerate(questions, 1):
         _render_question(console, q, i, len(questions), topic.title)
-        letters = shown_options(q)
-        choices = "/".join(letters)
-        raw = None
-        while raw not in {*letters, "s", "q"}:
-            if raw is not None:
-                console.print(f"[yellow]Type one of: {choices}, s or q.[/]")
-            console.print(f"Answer ({choices}) · [bold]s[/]:skip  [bold]q[/]:quit, then Enter ? ", end="")
-            try:
-                raw = input_fn().strip().lower()
-            except (EOFError, KeyboardInterrupt):
+        letters = list(shown_options(q))
+        raw = _read_pick(console, letters, input_fn)
+        tries = 1
+        # One more try before the answer shows. With two options, the other one is the answer.
+        if raw in letters and not check_answer(q, raw) and len(letters) > 2:
+            console.print("\n[yellow]Not that one.[/] Think again: you have one more try.")
+            _render_lesson(console, course, q)
+            _render_question(console, q, i, len(questions), topic.title, tried=raw)
+            again = _read_pick(console, [letter for letter in letters if letter != raw], input_fn)
+            if again == "q":
+                result.outcomes.append(AnswerOutcome(q.id, topic.key, correct=False))  # the first pick was an answer
                 raw = "q"
+            elif again != "s":  # s gives up the second try: the wrong pick stands and the answer shows
+                raw, tries = again, 2
         if raw == "q":
             result.quit = True
             break
@@ -191,14 +249,15 @@ def run_topic(
             console.print("[yellow]Skipped.[/]")
             continue
         correct = check_answer(q, raw)
-        _render_feedback(console, course, q, correct)
-        result.outcomes.append(AnswerOutcome(q.id, topic.key, correct=correct))
+        _render_feedback(console, course, q, correct, tries)
+        result.outcomes.append(AnswerOutcome(q.id, topic.key, correct=correct, tries=tries))
 
     console.print()
     console.print(
         f"[bold]{escape(topic.title)}[/]: "
         f"[green]{result.correct}[/]/[bold]{result.total}[/]  "
         f"([cyan]{result.score_pct:.0f}%[/])"
+        + (f"  ·  {result.second_try} more on the second try" if result.second_try else "")
     )
     return result
 
@@ -223,11 +282,16 @@ def render_summary(console: Console, course: Course, results: list[TopicResult])
     table.add_column("Topic", style="bold")
     table.add_column("Score", justify="right")
     table.add_column("Pct", justify="right")
+    second = sum(r.second_try for r in results)  # the score counts first tries only: show the others apart
+    if second:
+        table.add_column("Second try", justify="right")
     for r in results:
-        table.add_row(escape(r.topic.title), f"{r.correct}/{r.total}", f"{r.score_pct:.0f}%")
+        table.add_row(escape(r.topic.title), f"{r.correct}/{r.total}", f"{r.score_pct:.0f}%",
+                      *([str(r.second_try)] if second else []))
     correct, asked = sum(r.correct for r in results), sum(r.total for r in results)
     table.add_section()
-    table.add_row("[bold]Overall[/]", f"{correct}/{asked}", f"{correct / asked * 100 if asked else 0:.0f}%")
+    table.add_row("[bold]Overall[/]", f"{correct}/{asked}", f"{correct / asked * 100 if asked else 0:.0f}%",
+                  *([str(second)] if second else []))
     console.print()
     console.print(table)
 

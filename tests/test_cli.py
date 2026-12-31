@@ -16,7 +16,7 @@ from conftest import SOLVED
 from rich.console import Console
 
 import learn_engine
-from learn_engine import BaseVerifier, TestResult, VerifyResult, page, session
+from learn_engine import BaseVerifier, TestResult, VerifyResult, page, quiz, session
 
 
 def verifier(result):
@@ -324,15 +324,23 @@ def test_autocheck_is_not_offered_without_a_file_to_edit(cli, root, progress, mo
     assert "w:autocheck" not in cli(keys="q\n")  # an .html exercise is a page to read
 
 
-def test_quiz_of_one_stage(cli, root):
+def quiz_in_stage_1(root):
     (root / "quiz" / "stage1.yaml").write_text(
         'topic: files\nquestions: [{id: f1, prompt: "Files?", options: {a: "True", b: "False"}, answer: a}]')
     path = root / "curriculum.yaml"
     path.write_text(path.read_text().replace("verifier: file\n", "verifier: file\n        quiz: quiz/stage1.yaml\n"))
-    out = cli("quiz", "--stage", "1", keys="a\n")
+
+
+def test_quiz_of_one_stage(cli, root, monkeypatch):
+    monkeypatch.setattr("learn_engine.state.today", lambda: "2026-12-31")
+    quiz_in_stage_1(root)
+    out = cli("quiz", "--stage", "1", keys="a\nq\n")
     assert "Files?" in out and "First Steps" not in out
+    assert "Review of earlier stages" in out and saved(root)[-1] == "quiz:f1:1:2026-12-31"  # the answer is saved
     out = cli("quiz", "--stage", "0", keys="s\ns\n")
-    assert "First Steps" in out and "Files?" not in out
+    assert "First Steps" in out and "Files?" not in out and "Review of earlier stages" not in out
+    assert "Review of earlier stages" not in cli("quiz", keys="s\ns\ns\n")  # every stage is asked: nothing to review
+    assert saved(root)[-1] == "quiz:f1:1:2026-12-31"  # a skipped question is not an answer
     for bad in ("2", "-1"):
         assert f"No stage {bad}" in cli("quiz", "--stage", bad, exit_code=1)
 
@@ -363,6 +371,27 @@ def test_the_stage_quiz_is_asked_once(cli, root, progress):
     progress("recap", "welcome", "say_hello")
     passing = {"ok": verifier(VerifyResult("x", True, tests=[TestResult("t", True)]))}
     assert "Time for a quick quiz" in cli(keys="v\nn\nq\n", verifiers=passing)  # passed, first time at the stage end
+
+
+def test_a_question_missed_in_stage_0_is_asked_again_after_stage_1(cli, root, progress, monkeypatch):
+    quiz_in_stage_1(root)
+    path = root / "quiz" / "stage0.yaml"
+    path.write_text(path.read_text().split("  - id: q2")[0])  # one question: the order of the keys is known
+    q1 = quiz.load_topic(path).questions[0]
+    right = next(letter for letter in "abcd" if quiz.check_answer(q1, letter))
+    wrong = next(letter for letter in "abcd" if letter != right)
+
+    monkeypatch.setattr("learn_engine.state.today", lambda: "2026-12-30")
+    progress("recap", "welcome", "say_hello")
+    out = cli(keys=f"n\n{wrong}\n{right}\nq\n")  # end of stage 0: wrong, then right at the second try
+    assert "Not that one." in out and "Answer:" not in out and "Review of earlier stages" not in out
+    assert saved(root)[-1] == "quiz:q1:0:2026-12-30"  # right at the second try is not known yet
+
+    monkeypatch.setattr("learn_engine.state.today", lambda: "2026-12-31")
+    out = cli(keys=f"s\ny\nn\na\n{right}\nq\n")  # skip make_report, end of stage 1: its question, then q1 again
+    review = out.split("Review of earlier stages", 1)[1]
+    assert "Files?" not in review and "Which one clears [/tmp/x]?" in review
+    assert saved(root)[-3:] == ["quiz:q1:0:2026-12-30", "quiz:f1:1:2026-12-31", "quiz:q1:1:2026-12-31"]
 
 
 # --- The keys ---
