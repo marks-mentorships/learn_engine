@@ -49,6 +49,7 @@ app = run(
     skip_note="Later exercises may need the files this one creates.",
     cover="docs/images/hero.png",
     playground=True,
+    placement=True,
     workspace_state_dir=".course",
 )
 
@@ -81,6 +82,7 @@ if __name__ == "__main__":
 | `reset_warning` | Shown before `reset` asks for confirmation: what the reset steps delete. |
 | `cover` | Path of the image at the top of the curriculum page. |
 | `playground` | Turns on playground folders, see below. |
+| `placement` | Turns on the placement test after the first stage, see below. Only for a course where a later stage works without the files of the stages before it. |
 | `seed_env` | Extra environment variables for `setup.sh`, such as git author names and dates. |
 | `root_env` | The environment variable that moves the content root, for a course mounted in a container. Default `COURSE_ROOT`. Progress stays with `course_root`. |
 | `workspace_state_dir` | When `/workspace` exists (inside a container), keep `progress.txt` in this folder under it. |
@@ -142,6 +144,22 @@ Paths are free, so lessons can sit in one flat folder or in `stageN/` folders.
 
 A wrong pick on a question with three or more options gets one more try before the answer shows: the engine names the related lesson, dims that option and asks again. The score counts answers that are right at the first try, and shows second-try answers apart. After a stage's own questions come up to three review questions from earlier stages: first the ones the learner missed last time, then the ones never answered, then the one answered right the longest time ago. Every answer is saved in `progress.txt`.
 
+**Mastery map.** `<name>-learn map` shows one bar per stage, with a level from 0 to 5. The map also shows after each stage quiz and on the finish screen. A level needs the one below it:
+
+| Level | What the learner did |
+| --- | --- |
+| 1 | Started the stage. |
+| 2 | Finished every item: each exercise passed, none skipped. |
+| 3 | Got 80% of the stage's quiz questions right at the first try. The last answer to each question counts, so review answers or `quiz --stage N` can still pass a missed quiz. |
+| 4 | Answered right the last time a question of the stage came back. |
+| 5 | Did so twice in a row, or answered right every question of the stage in a final check. |
+
+A wrong answer to a question that came back puts the stage at 3 again. A stage without quiz questions stops at 2.
+
+**Final check.** `<name>-learn final`, or `f` on the finish screen, asks up to 20 questions from all stages as one mixed quiz. Each stage gives one question before any stage gives a second one, and a stage gives first a question the learner missed, then a hard one. At the end the learner sees the score of each stage and the items to read again. The certificate does not wait for the final check.
+
+**Placement.** With `placement=True`, a learner who ends the first stage for the first time is offered a test: the hardest question of each later stage in order, 5 at most, one try each, no answer shown. It stops at the first miss, and the learner may start at the stage of that question. Nothing is marked as done: the stages jumped over stay open, and the certificate still needs their exercises. The first stage is never jumped over, because it sets up the learner's computer.
+
 Options are shuffled when shown, always in the same order for one question id; True and False keep their order. In an explanation, write "option b" for the option with key `b`: the engine changes it to the letter the learner saw. Do not write "the first option", "all of the above", or "option a" where "a" is only the article.
 
 **Playground folders.** With `playground=True`, `seed/<id>/` is copied to `playground/<id>/` when the exercise is first shown, and its `setup.sh` runs there and is deleted. The learner's git config is hidden from `setup.sh`. Resetting an exercise builds the folder again and deletes `answers/<id>.txt`. `reset` deletes all of `playground/` and `answers/*.txt`.
@@ -150,7 +168,7 @@ Options are shuffled when shown, always in the same order for one question id; T
 
 ## progress.txt
 
-The format is a contract with learners who already have progress: the current item id (or `COMPLETED`), then finished ids, `verified:<id>` and `skipped:<id>` lines, then one `quiz:<question id>:<1|0>:<YYYY-MM-DD>` line per quiz answer, in the order the answers were given. `1` means right at the first try. An answer that is right at the second try is `0`, and a skipped question has no line. A question asked again gets a new line; the old one stays. A file with no quiz lines, as older engines wrote it, loads and is written back unchanged, and an older engine keeps the quiz lines when it writes the file. `reset` and `reset-progress` delete them with the rest. The lines store question ids: do not rename one without a reason.
+The format is a contract with learners who already have progress: the current item id (or `COMPLETED`), then finished ids, `verified:<id>` and `skipped:<id>` lines, then one `quiz:<question id>:<1|0>:<YYYY-MM-DD>` line per quiz answer, in the order the answers were given. `1` means right at the first try. An answer that is right at the second try is `0`, and a skipped question has no line. A question asked again gets a new line; the old one stays. A final check that the learner answered to its end adds one `final:<right>/<asked>:<YYYY-MM-DD>` line after its last answer: the `<asked>` quiz lines before it are its answers. A file with no quiz and no final lines, as older engines wrote it, loads and is written back unchanged. An older engine keeps both kinds of lines when it writes the file, but it moves a final line above the answers: the score stays, and the answers then count as review answers. `reset` and `reset-progress` delete them with the rest. The lines store question ids: do not rename one without a reason.
 
 If the current id no longer exists, the learner continues after the item they finished last, or at the first unfinished one when nothing follows it. A learner who finished the course continues with items added after their last one.
 
@@ -160,7 +178,7 @@ If the current id no longer exists, the learner continues after the item they fi
 
 ## Certificate, doctor and the `learn` command
 
-`<name>-learn certificate` writes `certificate.html` in the course root once every exercise is done and not skipped (`--preview` any time, `--name` to skip the question). The page draws a 1200x627 picture with a Download PNG button. The finish screen offers it too, or lists the exercises that are left, and names the next course in the catalogue.
+`<name>-learn certificate` writes `certificate.html` in the course root once every exercise is done and not skipped (`--preview` any time, `--name` to skip the question). The page draws a 1200x627 picture with a Download PNG button. The finish screen offers it too, or lists the exercises that are left, and names the next course in the catalogue. It also shows the mastery map and offers the final check.
 
 `<name>-learn doctor` checks the optional `requires:` block of `curriculum.yaml`:
 

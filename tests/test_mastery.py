@@ -13,11 +13,12 @@ from learn_engine.quiz import final_questions
 BAR = re.compile(r"\[#*-*\]  (\d)/5")
 
 
-def build(root, stages=3, questions=8):
+def build(root, stages=3, questions=8, keys="ab"):
     """A course of stages s0, s1, ...: a lesson, then an exercise that ends the stage with a quiz.
 
-    The questions are true or false, so a typed letter is always the same option. In stages with an even
-    number the right key is a, in the others b. The last question of each stage is the hard one.
+    The questions are true or false, so a typed letter is always the same option. The right key of a stage is
+    the next one of `keys`: a in stages with an even number, b in the others. The last question of each stage
+    is the hard one.
     """
     curriculum = []
     for n in range(stages):
@@ -28,7 +29,7 @@ def build(root, stages=3, questions=8):
         ]})
         (root / "quiz" / f"s{n}.yaml").write_text(yaml.safe_dump({"questions": [
             {"id": f"s{n}q{k}", "prompt": f"Stage {n}, question {k}?", "options": {"a": "True", "b": "False"},
-             "answer": "ab"[n % 2], "related_item": f"l{n}", "difficulty": "hard" if k == questions else "easy"}
+             "answer": keys[n % len(keys)], "related_item": f"l{n}", "difficulty": "hard" if k == questions else "easy"}
             for k in range(1, questions + 1)]}))
     (root / "curriculum.yaml").write_text(yaml.safe_dump({"stages": curriculum}, allow_unicode=True))
     return Course(root, name="demo-learn")
@@ -193,10 +194,11 @@ def test_a_final_check_that_is_left_early_saves_its_answers_and_no_score(cli, ro
 
 
 def test_the_finish_screen_offers_the_final_check_and_the_certificate_does_not_wait_for_it(cli, root, progress):
-    build(root, stages=2, questions=1)
+    build(root, stages=2, questions=1, keys="a")
     progress("COMPLETED", "l0", "e0", "l1", "e1", "verified:e0", "verified:e1")
-    out = cli(keys="f\na\nb\nc\nAn\nq\n")
+    out = cli(keys="f\na\na\nc\nAn\nq\n")
     assert "f:final-check" in out and "take the final check" in out and "Final check by stage" in out
+    assert "demo-learn --go" not in out  # every answer right: no lesson to read again
     assert out.count("f:final-check") == 3 and (root / "certificate.html").exists()
     assert saved(root)[-1].startswith("final:2/2:")
     progress("COMPLETED", "l0", "e0", "l1", "e1", "verified:e0", "skipped:e1")
@@ -249,6 +251,6 @@ def test_placement_is_offered_once_and_stops_at_a_stage_without_questions(cli, r
     (root / "quiz" / "s2.yaml").unlink()
     progress(*AT_THE_END_OF_STAGE_0)
     out = cli(keys="n\nq\nt\nb\ny\nq\n", placement=True)
-    assert "placement test of up to 1 question." in out and saved(root)[0] == "l2"
+    assert "placement test of up to 1 question shows" in out and saved(root)[0] == "l2"
     progress("e0", "l0", "e0", "verified:e0")  # back at the end of stage 0 after it was finished once
     assert "placement test" not in cli(keys="n\nq\n", placement=True)

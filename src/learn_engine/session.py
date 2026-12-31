@@ -335,19 +335,22 @@ def action_final(course: Course) -> None:
     table.add_column("Score", justify="right")
     table.add_column("Read again")
     left = {o.question_id: o for o in result.outcomes}
+    lessons = False
     for stage_id, in_stage in stage_questions(course).items():
         asked = [(q, left.pop(q.id)) for q in in_stage if q.id in left]
         if not asked:
             continue
         missed = (course.get_item(q.related_item) for q, outcome in asked if not outcome.first_try)
         again = dict.fromkeys(f"{course.get_index(item.id) + 1}. {item.title}" for item in missed if item)
+        lessons = lessons or bool(again)
         answered = [outcome for _, outcome in asked if not outcome.skipped]
         table.add_row(escape(course.get_stage_items(stage_id)[0].stage_title),
                       f"{sum(o.first_try for o in answered)}/{len(answered)}", escape("\n".join(again)))
     console.print()
     console.print(table)
-    console.print(f"[dim]To read one again: [bold]g[/] and its number in the course, "
-                  f"or [bold]{escape(course.name)} --go[/] and its number.[/]", highlight=False)
+    if lessons:
+        console.print(f"[dim]To read one again: [bold]g[/] and its number in the course, "
+                      f"or [bold]{escape(course.name)} --go[/] and its number.[/]", highlight=False)
     action_map(course, state)
 
 
@@ -364,8 +367,9 @@ def placement(course: Course) -> CurriculumItem | None:
     asked = [min(questions, key=lambda q: HARD_FIRST.get(q.difficulty, 1))
              for _, questions in takewhile(lambda stage: stage[1], later[:PLACEMENT_QUESTIONS])]
     if not asked or _ask(
-        "\nDo you know some of this course already? Press [bold]t[/] and Enter for a placement test of up to "
-        f"{len(asked)} question{'s' * (len(asked) != 1)}. Enter alone goes on. ? "
+        "\n[bold]Do you know some of this course already?[/] A placement test of up to "
+        f"{len(asked)} question{'s' * (len(asked) != 1)} shows where you can start.\n"
+        "[bold]t[/]:placement-test, or Enter alone to go on ? "
     ).lower() != "t":
         return None
     right = ask_until_miss(asked, "Placement test", console=console)
