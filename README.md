@@ -142,7 +142,7 @@ Paths are free, so lessons can sit in one flat folder or in `stageN/` folders.
 
 **Playground folders.** With `playground=True`, `seed/<id>/` is copied to `playground/<id>/` when the exercise is first shown, and its `setup.sh` runs there and is deleted. The learner's git config is hidden from `setup.sh`. Resetting an exercise builds the folder again and deletes `answers/<id>.txt`. `reset` deletes all of `playground/` and `answers/*.txt`.
 
-**Generated files.** Add `progress.txt`, `curriculum.html`, `certificate.html`, `playground/` and `answers/*.txt` to the course's `.gitignore`. The curriculum page is written in the course root because its links are relative: on WSL a Windows browser cannot open `file:///home/...` links.
+**Generated files.** Add `progress.txt`, `curriculum.html`, `certificate.html`, `tutor-state.md`, `playground/` and `answers/*.txt` to the course's `.gitignore`. The curriculum page is written in the course root because its links are relative: on WSL a Windows browser cannot open `file:///home/...` links.
 
 ## progress.txt
 
@@ -150,7 +150,23 @@ The format is a contract with learners who already have progress: the current it
 
 ## Lint a course
 
-`<name>-learn lint`, or `python -m learn_engine lint <course_root>`. It reports missing and unused files, duplicate ids, stages without a quiz and quiz mistakes, and exits 1 on any error. Only the course command can tell whether a custom verifier is registered.
+`<name>-learn lint`, or `python -m learn_engine lint <course_root>`. It reports missing and unused files, duplicate ids, stages without a quiz, quiz mistakes and a tutor skill that is missing or not the same in its two folders, and exits 1 on any error. Only the course command can tell whether a custom verifier is registered.
+
+## Tutor
+
+A course ships a tutor skill for AI agents: `SKILL.md`, the course card `references/course.md` and `LICENSE.md`, in `.agents/skills/tutor/` and, as a real copy, in `.claude/skills/tutor/`. An agent reads only one of the two folders. Edit the first, then copy it over the second: lint fails when they differ. A learner opens their agent in the course folder and says "tutor me".
+
+For a learner without an agent, `<name>-learn tutor` prints one text to paste into any chat AI, and `--copy` puts it on the clipboard (`pbcopy`, `clip.exe`, `wl-copy` or `xclip`). The text holds:
+
+- a note that the AI cannot open files or run commands, so it asks the learner to do that;
+- the course's `SKILL.md` and its card, or those of the course template when the course has none;
+- one line per stage with the items done and skipped, and the current item;
+- the quiz questions the learner got wrong the last time, as prompts only: never an option, an answer or an explanation;
+- `tutor-state.md` from the course root, when it exists.
+
+`tutor-state.md` is the tutor's memory: the skill map and the wrong ideas it saw. The learner's agent writes it, or the learner saves it from a chat. `reset`, `reset-progress` and the `r` key delete it.
+
+`<name>-learn verify <id>` checks one item, by id or position, and leaves the course where it is. The tutor uses it to check an earlier exercise. `verify` alone checks the current item.
 
 ## Certificate, doctor and the `learn` command
 
@@ -176,7 +192,7 @@ requires:
 uv run learn new-course ../learn_sql --name "Learn SQL" --slug sql --command sql-learn
 ```
 
-It writes a runnable one-stage course into a new or empty folder: one lesson, one exercise, a quiz, tests, CI and an authoring guide (`CLAUDE.md`).
+It writes a runnable one-stage course into a new or empty folder: one lesson, one exercise, a quiz, tests, CI, the tutor skill with a course card to fill in, a note for AI agents (`AGENTS.md`) and an authoring guide (`CLAUDE.md`).
 
 ## Work on the engine
 
