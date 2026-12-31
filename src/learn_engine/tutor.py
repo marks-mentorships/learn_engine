@@ -112,7 +112,7 @@ def register(app: typer.Typer, course: Course) -> None:
         """Print a text to paste into a chat AI. It makes the AI your tutor for this course, and it holds your progress."""
         prompt = build_prompt(course, course.load_state())
         if copy and copy_text(prompt):
-            typer.echo("Copied. Paste it into Claude, ChatGPT or another chat AI, and send it.")
+            typer.echo("Copied the tutor text. Paste it into Claude, ChatGPT or another chat AI, and send it.")
             return
         typer.echo(prompt)
         # On stderr, so `tutor | pbcopy` copies the text alone.

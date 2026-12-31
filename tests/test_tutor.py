@@ -72,7 +72,7 @@ def test_copy_uses_the_first_clipboard_program_that_works(cli, monkeypatch):
     monkeypatch.setattr(subprocess, "run", run)
     monkeypatch.setattr(shutil, "which", lambda name: name if name in ("clip.exe", "xclip") else None)
     out = cli("tutor", "--copy")
-    assert out.startswith("Copied.") and "Tutor me." not in out
+    assert out.startswith("Copied the tutor text.") and "Tutor me." not in out
     [(command, text)] = sent
     assert command == ["xclip", "-selection", "clipboard"] and text.endswith("Tutor me.")
 

@@ -42,7 +42,7 @@ tutor me
 
 No agent? Run `uv run __COMMAND__ tutor --copy`. It copies a text that holds the same tutor and your progress. Paste it into Claude, ChatGPT or another chat AI.
 
-You do not need an AI for the course. Everything works without one.
+You do not need an agent for the course. Everything works without one.
 
 ## For authors
 
