@@ -160,7 +160,7 @@ For a learner without an agent, `<name>-learn tutor` prints one text to paste in
 
 - a note that the AI cannot open files or run commands, so it asks the learner to do that;
 - the course's `SKILL.md` and its card, or those of the course template when the course has none;
-- one line per stage with the items done and skipped, and the current item;
+- one line per stage with its item titles and how many are done and skipped, and the current item;
 - the quiz questions the learner got wrong the last time, as prompts only: never an option, an answer or an explanation;
 - `tutor-state.md` from the course root, when it exists.
 

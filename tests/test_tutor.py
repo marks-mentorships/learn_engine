@@ -16,8 +16,8 @@ def test_prompt_holds_the_skill_the_card_and_the_progress(cli, progress):
     # The fixture course has no skill of its own, so the template's is used, filled in for this course.
     assert "# Tutor" in out and "# Course card: demo-learn" in out and "`uv run demo-learn verify <id>`" in out
     assert "__COMMAND__" not in out and "For the course author" not in out
-    assert "- Stage 0 — Start [draft]: 1 of 3 items done, 1 skipped\n" in out
-    assert "- Stage 1 — Files: 0 of 2 items done\n" in out
+    assert "- Stage 0 — Start [draft]: 1 of 3 items done, 1 skipped. Items: Welcome; Say hello [learn]; Recap.\n" in out
+    assert "- Stage 1 — Files: 0 of 2 items done. Items: Make a report; Goodbye.\n" in out
     assert 'I am on item 3, `recap`: the lesson "Recap" in Stage 0 — Start [draft].' in out
     assert "\n\nTutor me.\n" in out and "Quiz questions I got wrong" not in out
     assert "demo-learn tutor --copy" in out

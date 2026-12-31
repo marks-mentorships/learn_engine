@@ -64,8 +64,10 @@ def build_prompt(course: Course, state: dict) -> str:
         items = course.get_stage_items(stage_id)
         done = sum(not st.is_unfinished(state, item.id) for item in items)
         skipped = sum(st.is_skipped(state, item.id) for item in items)
+        # The titles tell a chat AI what the stage teaches: it cannot run `list` as an agent does.
         progress.append(f"- {items[0].stage_title}: {done} of {len(items)} items done"
-                        + (f", {skipped} skipped" if skipped else ""))
+                        + (f", {skipped} skipped" if skipped else "")
+                        + f". Items: {'; '.join(item.title for item in items)}.")
     current = course.get_item(state["current"])
     if current:
         progress.append(f"I am on item {course.get_index(current.id) + 1}, `{current.id}`: "
