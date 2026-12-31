@@ -38,6 +38,14 @@ _Avoid_: Checker, grader, validator
 The program every course shares. It knows how to run a course and nothing about any subject.
 _Avoid_: Framework, template, CLI
 
+**Tutor**:
+An AI that teaches a course by asking questions. The course's tutor skill, or the text the `tutor` command prints, tells it how.
+_Avoid_: Assistant, coach, bot
+
+**Course card**:
+The file in the tutor skill that tells the tutor about one course: its command, its check and its closed files.
+_Avoid_: Config, profile
+
 **Hook**:
 A fixed point where the engine lets a course add its own behaviour.
 _Avoid_: Plugin, callback, extension

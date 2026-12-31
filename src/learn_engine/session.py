@@ -11,6 +11,7 @@ from rich.markup import escape
 from rich.panel import Panel
 
 from learn_engine import state as st
+from learn_engine import tutor
 from learn_engine.certificate import next_courses, unfinished_exercises, write_certificate
 from learn_engine.commands import describe_error
 from learn_engine.course import Course
@@ -461,6 +462,7 @@ def show_completion_screen(course: Course, state: dict) -> CurriculumItem | None
 
 
 def _restart(course: Course) -> CurriculumItem:
+    tutor.notes_path(course).unlink(missing_ok=True)  # as the reset-progress command does
     console.print("\n[green]Progress reset.[/]")
     return _go_to(course, course.items[0], course.new_state())
 

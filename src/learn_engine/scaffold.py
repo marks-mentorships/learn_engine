@@ -6,7 +6,7 @@ from pathlib import Path
 
 TEMPLATE = Path(__file__).parent / "template"
 # Stored without the dot: package-data globs skip hidden files.
-DOTTED = {"gitignore": ".gitignore", "github": ".github"}
+DOTTED = {"gitignore": ".gitignore", "github": ".github", "agents": ".agents", "claude": ".claude"}
 
 SLUG = re.compile(r"[a-z][a-z0-9]*([-_][a-z0-9]+)*")
 COMMAND = re.compile(r"[a-z][a-z0-9]*(-[a-z0-9]+)*")
