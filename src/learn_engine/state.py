@@ -1,13 +1,15 @@
 """Read and write progress.txt, and mark items in the state dict it holds.
 
-The file format is a contract with learners who already have progress: do not change it.
+The file format is a contract with learners who already have progress: a file written by an older
+engine must load, and write back unchanged.
 """
 
+from datetime import date
 from pathlib import Path
 
 
 def new_state(first_id: str) -> dict:
-    return {"current": first_id, "done": [], "verified": [], "skipped": []}
+    return {"current": first_id, "done": [], "verified": [], "skipped": [], "quiz": []}
 
 
 def read_state(path: Path, first_id: str) -> dict:
@@ -26,6 +28,9 @@ def read_state(path: Path, first_id: str) -> dict:
             state["verified"].append(entry[len("verified:"):])
         elif entry.startswith("skipped:"):
             state["skipped"].append(entry[len("skipped:"):])
+        elif entry.startswith("quiz:") and entry.count(":") >= 3:
+            question_id, right, day = entry[len("quiz:"):].rsplit(":", 2)
+            state["quiz"].append((question_id, right == "1", day))
         else:
             state["done"].append(entry)
     return state
@@ -37,6 +42,8 @@ def write_state(path: Path, state: dict) -> None:
     lines.extend(state.get("done", []))
     lines.extend(f"verified:{v}" for v in state.get("verified", []))
     lines.extend(f"skipped:{v}" for v in state.get("skipped", []))
+    # Last, and found by their prefix when read: an older engine moves them up among the finished ids.
+    lines.extend(f"quiz:{question_id}:{int(right)}:{day}" for question_id, right, day in state.get("quiz", []))
     # Written aside, then swapped in: stopping the course mid-write must not empty the learner's progress.
     draft = path.with_suffix(".tmp")
     draft.write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -80,3 +87,13 @@ def is_skipped(state: dict, item_id: str) -> bool:
 def is_unfinished(state: dict, item_id: str) -> bool:
     # A skipped exercise is marked done, so the learner can move on, but it is not finished.
     return is_skipped(state, item_id) or not is_done(state, item_id)
+
+
+def today() -> str:
+    """The date a quiz answer is saved with. Tests set it."""
+    return date.today().isoformat()
+
+
+def record_quiz(state: dict, question_id: str, right: bool) -> None:
+    """Add one quiz answer. `right` means right at the first try. Earlier answers to the question stay."""
+    state["quiz"].append((question_id, right, today()))

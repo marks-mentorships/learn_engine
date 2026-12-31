@@ -1,5 +1,7 @@
 """progress.txt: the format, where it lives, and recovery when the curriculum changed."""
 
+from datetime import date
+
 import pytest
 
 from learn_engine import Course
@@ -12,13 +14,52 @@ def test_the_file_format_is_the_one_older_engines_wrote(course):
     course.state_file.write_text(text)
     state = course.load_state()
     assert state == {"current": "recap", "done": ["welcome", "say_hello"],
-                     "verified": ["say_hello"], "skipped": ["make_report"]}
+                     "verified": ["say_hello"], "skipped": ["make_report"], "quiz": []}
+    course.save_state(state)
+    assert course.state_file.read_text() == text  # byte for byte: no quiz answers, no new lines
+
+
+def test_quiz_answers_are_lines_at_the_end_of_the_file(course, monkeypatch):
+    text = ("DON'T EDIT THIS FILE!\n\nrecap\nwelcome\nverified:say_hello\nskipped:make_report\n"
+            "quiz:q1:0:2026-12-30\nquiz:q2:1:2026-12-30\nquiz:q1:1:2026-12-31\n")
+    course.state_file.write_text(text)
+    state = course.load_state()
+    assert state["quiz"] == [("q1", False, "2026-12-30"), ("q2", True, "2026-12-30"), ("q1", True, "2026-12-31")]
+    assert state["done"] == ["welcome"]
+    course.save_state(state)
+    assert course.state_file.read_text() == text
+
+    monkeypatch.setattr(st, "today", lambda: "2027-01-02")
+    st.record_quiz(state, "q2", False)
+    course.save_state(state)
+    assert course.state_file.read_text() == text + "quiz:q2:0:2027-01-02\n"
+    assert course.new_state()["quiz"] == []  # a reset forgets the answers too
+
+
+def test_the_date_of_an_answer_is_today():
+    assert st.today() == date.today().isoformat()
+
+
+def test_quiz_lines_survive_an_older_engine(course):
+    # An engine without quiz lines reads them as finished ids and writes them back above the verified: lines.
+    course.state_file.write_text(
+        "DON'T EDIT THIS FILE!\n\nrecap\nwelcome\nquiz:a:b:0:2026-12-30\nquiz:q2:1:2026-12-30\nverified:say_hello\n")
+    state = course.load_state()
+    assert state["quiz"] == [("a:b", False, "2026-12-30"), ("q2", True, "2026-12-30")]  # an id may hold a colon
+    assert state["done"] == ["welcome"] and course.done_count(state) == 2
+
+
+def test_a_quiz_line_that_cannot_be_read_is_kept(course):
+    text = "DON'T EDIT THIS FILE!\n\nrecap\nwelcome\nquiz:broken\n"
+    course.state_file.write_text(text)
+    state = course.load_state()
+    assert state["quiz"] == []
     course.save_state(state)
     assert course.state_file.read_text() == text
 
 
 def test_a_new_learner_starts_at_the_first_item(course):
-    assert course.load_state() == {"current": "welcome", "done": [], "verified": [], "skipped": []}
+    assert course.load_state() == {"current": "welcome", "done": [], "verified": [], "skipped": [], "quiz": []}
     course.state_file.write_text("")
     assert course.load_state()["current"] == "welcome"
 

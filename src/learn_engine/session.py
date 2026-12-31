@@ -17,7 +17,7 @@ from learn_engine.course import Course
 from learn_engine.curriculum import CurriculumItem
 from learn_engine.exercises import reset_exercise, seed_exercise
 from learn_engine.page import open_page, write_curriculum_page
-from learn_engine.quiz import load_topics, render_summary, run_all
+from learn_engine.quiz import Topic, load_topics, render_summary, review_questions, run_all
 from learn_engine.verifiers import TestResult, VerifyResult
 
 # Every text that comes from course files, a verifier or the learner goes through escape():
@@ -250,7 +250,21 @@ def action_reset_exercise(course: Course, item: CurriculumItem) -> bool:
     return ok
 
 
-def run_stage_quiz(course: Course, stage_id: str) -> None:
+def _ask_quiz(course: Course, topics: list[Topic], stage_id: str, state: dict) -> None:
+    """Ask the topics, then a few questions from the stages before `stage_id`. Save every answer."""
+    review = review_questions(course, state, stage_id)
+    if review:
+        topics = [*topics, Topic("review", "Review of earlier stages", review)]
+    results = run_all(topics, course, console=console)
+    fresh = course.load_state()  # another terminal may have changed the progress while this one waited
+    for outcome in (o for r in results for o in r.outcomes if not o.skipped):
+        st.record_quiz(fresh, outcome.question_id, outcome.first_try)
+    course.save_state(fresh)
+    state["quiz"] = fresh["quiz"]  # only the answers: the session reads the rest again at its next prompt
+    render_summary(console, course, results)
+
+
+def run_stage_quiz(course: Course, stage_id: str, state: dict) -> None:
     items = course.get_stage_items(stage_id)
     topics = load_topics(items)
     if not topics:
@@ -261,7 +275,7 @@ def run_stage_quiz(course: Course, stage_id: str) -> None:
         "[dim]Time for a quick quiz on what you've learned.[/]",
         border_style="magenta",
     ))
-    render_summary(console, course, run_all(topics, course, console=console))
+    _ask_quiz(course, topics, stage_id, state)
     console.print()
 
 
@@ -270,7 +284,8 @@ def action_quiz(course: Course, items: list[CurriculumItem]) -> None:
     if not topics:
         console.print("[dim]No quiz questions available yet.[/]")
         return
-    render_summary(console, course, run_all(topics, course, console=console))
+    # With every stage asked, items[0] is in the first stage: nothing comes before it to review.
+    _ask_quiz(course, topics, items[0].stage_id, course.load_state())
 
 
 def action_list(course: Course, state: dict) -> None:
@@ -387,7 +402,7 @@ def action_next(
     course.save_state(state)  # before the quiz, so a problem there cannot lose the step
 
     if course.is_last_in_stage(item) and not review:
-        run_stage_quiz(course, item.stage_id)
+        run_stage_quiz(course, item.stage_id, state)
     if following:
         if is_last:
             console.print("\n[yellow]Some items are not finished yet.[/] Going to the first one.")
