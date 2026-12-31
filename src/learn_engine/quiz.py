@@ -67,6 +67,25 @@ def load_topics(items: Iterable[CurriculumItem]) -> list[Topic]:
     return [load_topic(path) for path in paths]
 
 
+def stage_questions(course: Course) -> dict[str, list[Question]]:
+    """Stage id -> the questions of the quiz files its items name, in the order of the course."""
+    stage_ids = dict.fromkeys(item.stage_id for item in course.items)
+    return {stage_id: [q for topic in load_topics(course.get_stage_items(stage_id)) for q in topic.questions]
+            for stage_id in stage_ids}
+
+
+def _need(state: dict) -> Callable[[Question], tuple[int, int]]:
+    """A sort key: the last answer wrong first, then never answered, then answered right the longest time ago."""
+    # The file holds the answers in the order they were given, so a position is more exact than a date.
+    last = {question_id: (right, position) for position, (question_id, right, _) in enumerate(state.get("quiz", []))}
+
+    def need(q: Question) -> tuple[int, int]:
+        right, position = last.get(q.id, (None, 0))
+        return {False: 0, None: 1, True: 2}[right], position
+
+    return need
+
+
 def review_questions(course: Course, state: dict, stage_id: str, k: int = 3) -> list[Question]:
     """Up to `k` questions from the stages before `stage_id`, those the learner needs most first.
 
@@ -76,14 +95,29 @@ def review_questions(course: Course, state: dict, stage_id: str, k: int = 3) -> 
     own = {item.quiz_path for item in course.get_stage_items(stage_id)}
     earlier = [item for item in takewhile(lambda item: item.stage_id != stage_id, course.items)
                if item.quiz_path not in own]
-    # The file holds the answers in the order they were given, so a position is more exact than a date.
-    last = {question_id: (right, position) for position, (question_id, right, _) in enumerate(state.get("quiz", []))}
+    return sorted((q for topic in load_topics(earlier) for q in topic.questions), key=_need(state))[:k]
 
-    def need(q: Question) -> tuple[int, int]:
-        right, position = last.get(q.id, (None, 0))
-        return {False: 0, None: 1, True: 2}[right], position
 
-    return sorted((q for topic in load_topics(earlier) for q in topic.questions), key=need)[:k]
+HARD_FIRST = {"hard": 0, "medium": 1, "easy": 2}
+
+
+def final_questions(course: Course, state: dict, n: int = 20) -> list[Question]:
+    """Up to `n` questions from all stages, for the final check.
+
+    Every stage gives its first choice before any stage gives a second one. A stage's first choice is a
+    question the learner missed, then a hard one.
+    """
+    need = _need(state)
+
+    def rank(q: Question) -> tuple[int, int, int]:
+        missed, position = need(q)
+        return missed, HARD_FIRST.get(q.difficulty, 1), position
+
+    choices: dict[str, tuple[tuple, Question]] = {}  # by question id: a file that two stages name is asked once
+    for questions in stage_questions(course).values():
+        for turn, q in enumerate(sorted(questions, key=rank)):
+            choices.setdefault(q.id, ((turn, *rank(q)), q))
+    return [q for _, q in sorted(choices.values(), key=lambda choice: choice[0])[:n]]
 
 
 # --- Options as the learner sees them ---
@@ -260,6 +294,22 @@ def run_topic(
         + (f"  ·  {result.second_try} more on the second try" if result.second_try else "")
     )
     return result
+
+
+def ask_until_miss(questions: list[Question], title: str, *, console: Console,
+                   input_fn: Callable[[], str] = input) -> int:
+    """Ask the questions in order, one try each, and stop at the first that is not answered right.
+
+    Returns how many were right. It shows no answer and no explanation: it measures, it does not teach.
+    """
+    for right, q in enumerate(questions):
+        _render_question(console, q, right + 1, len(questions), title)
+        pick = _read_pick(console, list(shown_options(q)), input_fn)
+        if not check_answer(q, pick):
+            console.print(f"\n{'' if pick in ('s', 'q') else '[yellow]Not right.[/] '}The test stops here.")
+            return right
+        console.print("\n[green]Right.[/]")
+    return len(questions)
 
 
 def run_all(topics: list[Topic], course: Course, *, console: Console, **kwargs) -> list[TopicResult]:

@@ -3,12 +3,14 @@
 import os
 import select
 import sys
+from itertools import takewhile
 from pathlib import Path
 
 from rich.console import Console
 from rich.markdown import Markdown
 from rich.markup import escape
 from rich.panel import Panel
+from rich.table import Table
 
 from learn_engine import state as st
 from learn_engine.certificate import next_courses, unfinished_exercises, write_certificate
@@ -16,8 +18,21 @@ from learn_engine.commands import describe_error
 from learn_engine.course import Course
 from learn_engine.curriculum import CurriculumItem
 from learn_engine.exercises import reset_exercise, seed_exercise
+from learn_engine.mastery import render_map
 from learn_engine.page import open_page, write_curriculum_page
-from learn_engine.quiz import Topic, load_topics, render_summary, review_questions, run_all
+from learn_engine.quiz import (
+    HARD_FIRST,
+    Topic,
+    TopicResult,
+    ask_until_miss,
+    final_questions,
+    load_topics,
+    render_summary,
+    review_questions,
+    run_all,
+    run_topic,
+    stage_questions,
+)
 from learn_engine.verifiers import TestResult, VerifyResult
 
 # Every text that comes from course files, a verifier or the learner goes through escape():
@@ -250,17 +265,25 @@ def action_reset_exercise(course: Course, item: CurriculumItem) -> bool:
     return ok
 
 
+def _save_answers(course: Course, results: list[TopicResult], final: bool = False) -> dict:
+    """Save every answer, and with `final` the score of the final check. Returns the progress they were saved onto."""
+    fresh = course.load_state()  # another terminal may have changed the progress while this one waited
+    for outcome in (o for r in results for o in r.outcomes if not o.skipped):
+        st.record_quiz(fresh, outcome.question_id, outcome.first_try)
+    if final:
+        st.record_final(fresh, results[0].correct, results[0].total)
+    course.save_state(fresh)
+    return fresh
+
+
 def _ask_quiz(course: Course, topics: list[Topic], stage_id: str, state: dict) -> None:
     """Ask the topics, then a few questions from the stages before `stage_id`. Save every answer."""
     review = review_questions(course, state, stage_id)
     if review:
         topics = [*topics, Topic("review", "Review of earlier stages", review)]
     results = run_all(topics, course, console=console)
-    fresh = course.load_state()  # another terminal may have changed the progress while this one waited
-    for outcome in (o for r in results for o in r.outcomes if not o.skipped):
-        st.record_quiz(fresh, outcome.question_id, outcome.first_try)
-    course.save_state(fresh)
-    state["quiz"] = fresh["quiz"]  # only the answers: the session reads the rest again at its next prompt
+    # only the answers: the session reads the rest again at its next prompt
+    state["quiz"] = _save_answers(course, results)["quiz"]
     render_summary(console, course, results)
 
 
@@ -276,6 +299,8 @@ def run_stage_quiz(course: Course, stage_id: str, state: dict) -> None:
         border_style="magenta",
     ))
     _ask_quiz(course, topics, stage_id, state)
+    if state["current"]:  # after the last stage the finish screen shows the map
+        action_map(course, state)
     console.print()
 
 
@@ -286,6 +311,75 @@ def action_quiz(course: Course, items: list[CurriculumItem]) -> None:
         return
     # With every stage asked, items[0] is in the first stage: nothing comes before it to review.
     _ask_quiz(course, topics, items[0].stage_id, course.load_state())
+
+
+def action_map(course: Course, state: dict) -> None:
+    render_map(console, course, state)
+
+
+def action_final(course: Course) -> None:
+    """Ask the final check, save its answers and its score, and show the score of each stage."""
+    questions = final_questions(course, course.load_state())
+    if not questions:
+        console.print("[dim]No quiz questions available yet.[/]")
+        return
+    result = run_topic(Topic("final", "Final check", questions), course, console=console)
+    finished = not result.quit and result.total > 0
+    state = _save_answers(course, [result], final=finished)
+    if not finished:
+        console.print("\n[dim]The final check was not answered to its end. Your answers are saved, a score is not.[/]")
+        return
+
+    table = Table(title="Final check by stage", border_style="bright_blue")
+    table.add_column("Stage", style="bold")
+    table.add_column("Score", justify="right")
+    table.add_column("Read again")
+    left = {o.question_id: o for o in result.outcomes}
+    for stage_id, in_stage in stage_questions(course).items():
+        asked = [(q, left.pop(q.id)) for q in in_stage if q.id in left]
+        if not asked:
+            continue
+        missed = (course.get_item(q.related_item) for q, outcome in asked if not outcome.first_try)
+        again = dict.fromkeys(f"{course.get_index(item.id) + 1}. {item.title}" for item in missed if item)
+        answered = [outcome for _, outcome in asked if not outcome.skipped]
+        table.add_row(escape(course.get_stage_items(stage_id)[0].stage_title),
+                      f"{sum(o.first_try for o in answered)}/{len(answered)}", escape("\n".join(again)))
+    console.print()
+    console.print(table)
+    console.print(f"[dim]To read one again: [bold]g[/] and its number in the course, "
+                  f"or [bold]{escape(course.name)} --go[/] and its number.[/]", highlight=False)
+    action_map(course, state)
+
+
+PLACEMENT_QUESTIONS = 5
+
+
+def placement(course: Course) -> CurriculumItem | None:
+    """Offer a test: the hardest question of each stage after the first, until one is missed.
+
+    Returns the first item of the stage the learner chose to start at, or None to go on as usual. It is offered
+    when the first stage ends and never before, because that stage sets up the learner's computer.
+    """
+    later = list(stage_questions(course).items())[1:]
+    asked = [min(questions, key=lambda q: HARD_FIRST.get(q.difficulty, 1))
+             for _, questions in takewhile(lambda stage: stage[1], later[:PLACEMENT_QUESTIONS])]
+    if not asked or _ask(
+        "\nDo you know some of this course already? Press [bold]t[/] and Enter for a placement test of up to "
+        f"{len(asked)} question{'s' * (len(asked) != 1)}. Enter alone goes on. ? "
+    ).lower() != "t":
+        return None
+    right = ask_until_miss(asked, "Placement test", console=console)
+    target = course.get_stage_items(later[min(right, len(later) - 1)][0])[0]
+    if not right:
+        console.print(f"[bold]{escape(target.stage_title)}[/] is the right place to go on.")
+        return None
+    if not _ask_yes(f"\nStart at [bold]{escape(target.stage_title)}[/]? "
+                    "The stages you jump over stay open: the certificate still needs their exercises."):
+        return None
+    fresh = course.load_state()  # another terminal may have changed the progress while this one waited
+    fresh["current"] = target.id
+    course.save_state(fresh)
+    return target
 
 
 def action_list(course: Course, state: dict) -> None:
@@ -403,6 +497,8 @@ def action_next(
 
     if course.is_last_in_stage(item) and not review:
         run_stage_quiz(course, item.stage_id, state)
+        if course.placement and following and item.stage_id == course.items[0].stage_id:
+            following = placement(course) or following
     if following:
         if is_last:
             console.print("\n[yellow]Some items are not finished yet.[/] Going to the first one.")
@@ -430,7 +526,8 @@ def show_completion_screen(course: Course, state: dict) -> CurriculumItem | None
         action = "  [bold]c[/]  make your certificate\n"
         keys = "[bold]c[/]:certificate"
     body += ("\nWhat's next?\n" + action
-             + "  [bold]p[/]  go back and review previous lessons\n"
+             + "  [bold]f[/]  take the final check: questions from all stages, missed ones first\n"
+             "  [bold]p[/]  go back and review previous lessons\n"
              "  [bold]r[/]  reset progress and start over\n"
              "  [bold]q[/]  quit")
     if following := next_courses(course):
@@ -438,6 +535,7 @@ def show_completion_screen(course: Course, state: dict) -> CurriculumItem | None
         body += "\n\nNext course: " + " or ".join(f"[bold]{c['title']}[/] ({who[c['visibility']]})" for c in following)
         body += "\nQuit, then run:"
         body += "".join(f"\n  [cyan]uv run learn install {c['slug']} --dir ..[/]" for c in following)
+    action_map(course, state)
     console.print()
     console.print(Panel(
         body,
@@ -445,7 +543,8 @@ def show_completion_screen(course: Course, state: dict) -> CurriculumItem | None
         border_style="yellow" if left else "green",
     ), highlight=False)
     while True:
-        console.print(f"\n{keys}  [bold]p[/]:review  [bold]r[/]:reset  [bold]q[/]:quit ? ", end="", highlight=False)
+        console.print(f"\n{keys}  [bold]f[/]:final-check  [bold]p[/]:review  [bold]r[/]:reset  [bold]q[/]:quit ? ",
+                      end="", highlight=False)
         try:
             typed = input().strip()
         except (KeyboardInterrupt, EOFError):
@@ -466,6 +565,8 @@ def show_completion_screen(course: Course, state: dict) -> CurriculumItem | None
                 open_page(console, write_certificate(course, learner, preview=False), "certificate")
             else:
                 console.print("[dim]No name, no certificate. Press [bold]c[/] to try again.[/]")
+        elif cmd == "f":
+            action_final(course)
         elif cmd == "p":
             return _go_to(course, course.items[-1], state)
         elif cmd == "r":
@@ -491,6 +592,9 @@ def interactive_session(course: Course) -> None:
     item = course.get_item(state["current"])
     if item:
         show_item(course, item, state)
+        if course.placement and state == course.new_state():
+            console.print(f"[dim]Do you know some of this course already? After {escape(item.stage_title)} "
+                          "you can take a placement test and jump ahead.[/]")
     else:
         item = show_completion_screen(course, state)
 
