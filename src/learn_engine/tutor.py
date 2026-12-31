@@ -1,5 +1,6 @@
 """The `tutor` command: one text that makes a chat AI the tutor of this course, with the learner's progress in it."""
 
+import os
 import re
 import shutil
 import subprocess
@@ -93,8 +94,10 @@ def copy_text(text: str) -> bool:
             continue
         # clip.exe reads UTF-16: from UTF-8 the bars of the skill map would arrive as other signs.
         data = text.encode("utf-16-le" if command[0] == "clip.exe" else "utf-8")
+        # pbcopy reads in the encoding of the locale: in a shell that has none it would garble them too.
+        env = {**os.environ, "LC_ALL": "en_US.UTF-8"}
         try:
-            subprocess.run(command, input=data, check=True, timeout=10)
+            subprocess.run(command, input=data, env=env, check=True, timeout=10)
         except (OSError, subprocess.SubprocessError):
             continue
         return True
