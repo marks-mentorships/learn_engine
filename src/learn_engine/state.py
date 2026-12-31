@@ -4,12 +4,15 @@ The file format is a contract with learners who already have progress: a file wr
 engine must load, and write back unchanged.
 """
 
+import re
 from datetime import date
 from pathlib import Path
 
+_FINAL = re.compile(r"final:(\d+)/(\d+):(.+)")
+
 
 def new_state(first_id: str) -> dict:
-    return {"current": first_id, "done": [], "verified": [], "skipped": [], "quiz": []}
+    return {"current": first_id, "done": [], "verified": [], "skipped": [], "quiz": [], "final": []}
 
 
 def read_state(path: Path, first_id: str) -> dict:
@@ -31,6 +34,9 @@ def read_state(path: Path, first_id: str) -> dict:
         elif entry.startswith("quiz:") and entry.count(":") >= 3:
             question_id, right, day = entry[len("quiz:"):].rsplit(":", 2)
             state["quiz"].append((question_id, right == "1", day))
+        elif final := _FINAL.fullmatch(entry):
+            # The place among the quiz lines says which answers the final check asked: the `asked` ones before it.
+            state["final"].append((int(final[1]), int(final[2]), final[3], len(state["quiz"])))
         else:
             state["done"].append(entry)
     return state
@@ -43,7 +49,10 @@ def write_state(path: Path, state: dict) -> None:
     lines.extend(f"verified:{v}" for v in state.get("verified", []))
     lines.extend(f"skipped:{v}" for v in state.get("skipped", []))
     # Last, and found by their prefix when read: an older engine moves them up among the finished ids.
-    lines.extend(f"quiz:{question_id}:{int(right)}:{day}" for question_id, right, day in state.get("quiz", []))
+    answers = [f"quiz:{question_id}:{int(right)}:{day}" for question_id, right, day in state.get("quiz", [])]
+    for right, asked, day, after in reversed(state.get("final", [])):  # from the end: the places before it stay true
+        answers.insert(after, f"final:{right}/{asked}:{day}")
+    lines.extend(answers)
     # Written aside, then swapped in: stopping the course mid-write must not empty the learner's progress.
     draft = path.with_suffix(".tmp")
     draft.write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -97,3 +106,8 @@ def today() -> str:
 def record_quiz(state: dict, question_id: str, right: bool) -> None:
     """Add one quiz answer. `right` means right at the first try. Earlier answers to the question stay."""
     state["quiz"].append((question_id, right, today()))
+
+
+def record_final(state: dict, right: int, asked: int) -> None:
+    """Add the score of a final check that was answered to its end. Its answers are the last `asked` quiz answers."""
+    state["final"].append((right, asked, today(), len(state["quiz"])))

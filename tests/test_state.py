@@ -14,7 +14,7 @@ def test_the_file_format_is_the_one_older_engines_wrote(course):
     course.state_file.write_text(text)
     state = course.load_state()
     assert state == {"current": "recap", "done": ["welcome", "say_hello"],
-                     "verified": ["say_hello"], "skipped": ["make_report"], "quiz": []}
+                     "verified": ["say_hello"], "skipped": ["make_report"], "quiz": [], "final": []}
     course.save_state(state)
     assert course.state_file.read_text() == text  # byte for byte: no quiz answers, no new lines
 
@@ -58,8 +58,47 @@ def test_a_quiz_line_that_cannot_be_read_is_kept(course):
     assert course.state_file.read_text() == text
 
 
+def test_a_final_check_is_a_line_after_its_answers(course, monkeypatch):
+    text = ("DON'T EDIT THIS FILE!\n\nrecap\nwelcome\nverified:say_hello\n"
+            "quiz:q1:0:2026-12-30\nquiz:q1:1:2026-12-31\nquiz:q2:1:2026-12-31\nfinal:2/2:2026-12-31\n"
+            "quiz:q2:0:2027-01-01\n")
+    course.state_file.write_text(text)
+    state = course.load_state()
+    assert state["final"] == [(2, 2, "2026-12-31", 3)]  # after 3 answers: the final check asked the last 2 of them
+    assert state["done"] == ["welcome"] and len(state["quiz"]) == 4
+    course.save_state(state)
+    assert course.state_file.read_text() == text  # the line keeps its place among the answers
+
+    monkeypatch.setattr(st, "today", lambda: "2027-01-02")
+    st.record_final(state, 0, 1)
+    course.save_state(state)
+    assert course.state_file.read_text() == text + "final:0/1:2027-01-02\n"
+    assert course.new_state()["final"] == []  # a reset forgets the final checks too
+
+
+def test_a_final_line_survives_an_older_engine(course):
+    # An engine without final lines reads one as a finished id and writes it back above the quiz: lines.
+    text = "DON'T EDIT THIS FILE!\n\nrecap\nwelcome\nfinal:1/2:2026-12-31\nverified:say_hello\nquiz:q1:1:2026-12-31\n"
+    course.state_file.write_text(text)
+    state = course.load_state()
+    assert state["final"] == [(1, 2, "2026-12-31", 0)]  # its answers can no longer be told apart
+    assert state["done"] == ["welcome"] and course.done_count(state) == 2
+    course.save_state(state)
+    assert course.state_file.read_text().endswith("verified:say_hello\nfinal:1/2:2026-12-31\nquiz:q1:1:2026-12-31\n")
+
+
+def test_a_final_line_that_cannot_be_read_is_kept(course):
+    text = "DON'T EDIT THIS FILE!\n\nrecap\nwelcome\nfinal:broken\n"
+    course.state_file.write_text(text)
+    state = course.load_state()
+    assert state["final"] == []
+    course.save_state(state)
+    assert course.state_file.read_text() == text
+
+
 def test_a_new_learner_starts_at_the_first_item(course):
-    assert course.load_state() == {"current": "welcome", "done": [], "verified": [], "skipped": [], "quiz": []}
+    assert course.load_state() == {"current": "welcome", "done": [], "verified": [], "skipped": [], "quiz": [],
+                                   "final": []}
     course.state_file.write_text("")
     assert course.load_state()["current"] == "welcome"
 
