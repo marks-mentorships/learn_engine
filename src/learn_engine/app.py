@@ -6,7 +6,7 @@ from pathlib import Path
 import typer
 from rich.markup import escape
 
-from learn_engine import certificate, doctor, session
+from learn_engine import certificate, doctor, session, tutor
 from learn_engine.commands import describe_error
 from learn_engine.course import Course, Hooks
 from learn_engine.curriculum import CurriculumItem
@@ -57,12 +57,16 @@ def run(
             raise typer.Exit()
         return item
 
-    def jump_to(target: str) -> None:
+    def find_item(target: str) -> CurriculumItem:
         item = course.find_item(target)
         if item is None:
             console.print(f"\n[red]No lesson at '{escape(target)}'.[/] "
                           f"Run [bold]{escape(name)} list[/] to see valid positions and ids.\n")
             raise typer.Exit(1)
+        return item
+
+    def jump_to(target: str) -> None:
+        item = find_item(target)
         state = course.load_state()
         state["current"] = item.id
         course.save_state(state)
@@ -83,10 +87,12 @@ def run(
             session.interactive_session(course)
 
     @app.command(hidden=True)
-    def verify() -> None:
-        """Verify the current exercise."""
+    def verify(
+        item: str | None = typer.Argument(None, help="Check this item, by 1-based position or id, and stay where you are."),
+    ) -> None:
+        """Verify the current exercise, or the one you name."""
         state = course.load_state()
-        session.action_verify(course, current_item(state), state)
+        session.action_verify(course, find_item(item) if item else current_item(state), state)
 
     @app.command(name="next", hidden=True)
     def next_cmd() -> None:
@@ -131,15 +137,19 @@ def run(
 
     certificate.register(app, course)
     doctor.register(app, course)
+    tutor.register(app, course)
 
     # --yes also answers the questions of the course's reset steps, so the help has to name what those delete.
-    @app.command(help=f"Reset progress and put every exercise back to its starting files. {escape(reset_warning)}".strip())
+    @app.command(help="Reset progress and put every exercise back to its starting files. "
+                      f"It also deletes the tutor's notes (tutor-state.md). {escape(reset_warning)}".strip())
     def reset(
         yes: bool = typer.Option(False, "--yes", "-y", help="Answer yes to every question, also the course's own."),
     ) -> None:
         if not yes:
             files = "the playground/ and answers/ folders" if playground else "every exercise file"
             console.print(f"This deletes your progress and your work in {files}.")
+            if tutor.notes_path(course).exists():
+                console.print("It also deletes tutor-state.md, the notes of your AI tutor.")
             if reset_warning:
                 console.print(reset_warning, markup=False)
             if not typer.confirm("Reset the course?", default=False):
@@ -148,6 +158,7 @@ def run(
 
         console.print("[dim]Resetting progress...[/]")
         course.save_state(course.new_state())
+        tutor.notes_path(course).unlink(missing_ok=True)
         console.print("[dim]Restoring exercise files...[/]")
         problems = reset_all_exercises(course)
         for problem in problems:
@@ -168,8 +179,9 @@ def run(
 
     @app.command(name="reset-progress")
     def reset_progress() -> None:
-        """Reset progress only: start from step 1 without touching exercise files."""
+        """Reset progress only: start from step 1 without touching exercise files. It also deletes the tutor's notes."""
         course.save_state(course.new_state())
+        tutor.notes_path(course).unlink(missing_ok=True)
         console.print(f"[green]Progress reset.[/] Next run will start at [cyan]{escape(course.items[0].id)}[/].")
 
     @app.command(name="reset-exercise", hidden=True)

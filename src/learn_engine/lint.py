@@ -16,6 +16,8 @@ LENGTH_TELL = 0.30
 SKIP_DIRS = {"__pycache__", "logs", "target", "dbt_packages"}
 SKIP_NAMES = {"__init__.py", "conftest.py"}
 SKIP_SUFFIXES = {".pyc", ".log", ".png", ".jpg", ".jpeg", ".gif", ".svg"}
+# The tutor skill sits in two folders, because an AI agent reads only one of them. The first is the one to edit.
+TUTOR_FOLDERS = (".agents/skills/tutor", ".claude/skills/tutor")
 
 
 class Report:
@@ -173,6 +175,20 @@ def _check_quiz(root: Path, rel: str, item_ids: set[str], seen: dict[str, str], 
                 f"{rel}: warning: position tell: answer {position + 1} is correct in {count} of {choices} questions")
 
 
+def _check_tutor(root: Path, report: Report) -> None:
+    first, second = ({path.relative_to(root / folder).as_posix(): path.read_bytes()
+                      for path in (root / folder).rglob("*") if path.is_file() and not path.name.startswith(".")}
+                     for folder in TUTOR_FOLDERS)
+    for folder, files in zip(TUTOR_FOLDERS, (first, second)):
+        for needed in ("SKILL.md", "references/course.md"):
+            if needed not in files:
+                report.error(f"{folder}/{needed}", "the tutor skill needs this file")
+    if first and second:  # a folder that is missing as a whole is reported above
+        for rel in sorted(first.keys() | second.keys()):
+            if first.get(rel) != second.get(rel):
+                report.error(f"{TUTOR_FOLDERS[1]}/{rel}", f"is not the same as {TUTOR_FOLDERS[0]}/{rel}")
+
+
 def lint(root: Path | str, verifiers: Collection[str] | None = None) -> Report:
     """Check the course at `root`. `verifiers` are the registered names, or None when they are unknown."""
     root = Path(root)
@@ -213,6 +229,7 @@ def lint(root: Path | str, verifiers: Collection[str] | None = None) -> Report:
         if not any(item.get("quiz") for item in own):
             report.error("curriculum.yaml", f"{stage_id}: stage has no quiz")
     _check_orphans(root, items, report)
+    _check_tutor(root, report)
 
     named = {Path(str(item["quiz"])) for item in items if item.get("quiz")}
     on_disk = {rel for rel in _files(root, "quiz") if rel.suffix in {".yaml", ".yml"}}

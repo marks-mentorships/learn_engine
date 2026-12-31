@@ -1,3 +1,7 @@
+@AGENTS.md
+
+Everything below is the authoring guide: it applies only when a maintainer asks you to change the course itself, not when you help a learner.
+
 # __REPO__: authoring guide
 
 An interactive, rustlings-style CLI course (`__COMMAND__`): __COURSE_NAME__. It runs on **Mac** (zsh) and on **Windows through WSL** (Ubuntu, bash). Learners have finished [learn_terminal](https://github.com/marks-mentorships/learn_terminal). Do not teach `cd`, `ls` or how to install `uv` again; link back when needed.
