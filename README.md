@@ -138,7 +138,11 @@ Paths are free, so lessons can sit in one flat folder or in `stageN/` folders.
 
 **Keys.** `e` opens the item's `exercise:` file: an `.html` page in the browser, any other file in VS Code when `code` is on the PATH. It always prints the path. `w` checks that file each time the learner saves it, until `w` or Ctrl-C; an `.html` exercise is a page to read, so `w` is not offered there. `h` shows one hint per press, in order, so the answer belongs in the last hint. `g` goes to the next unfinished item, `g 12` to item 12.
 
-**Quizzes.** A stage ends with the quiz files its items name. A file that several items name is asked once. A learner who goes back and passes the end of a stage again is not asked again. `<name>-learn quiz` asks the quizzes of all stages, and `--stage 2` only those of one stage, counted from 0. Options are shuffled when shown, always in the same order for one question id; True and False keep their order. In an explanation, write "option b" for the option with key `b`: the engine changes it to the letter the learner saw. Do not write "the first option", "all of the above", or "option a" where "a" is only the article.
+**Quizzes.** A stage ends with the quiz files its items name. A file that several items name is asked once. A learner who goes back and passes the end of a stage again is not asked again. `<name>-learn quiz` asks the quizzes of all stages, and `--stage 2` only those of one stage, counted from 0.
+
+A wrong pick on a question with three or more options gets one more try before the answer shows: the engine names the related lesson, dims that option and asks again. The score counts answers that are right at the first try, and shows second-try answers apart. After a stage's own questions come up to three review questions from earlier stages: first the ones the learner missed last time, then the ones never answered, then the one answered right the longest time ago. Every answer is saved in `progress.txt`.
+
+Options are shuffled when shown, always in the same order for one question id; True and False keep their order. In an explanation, write "option b" for the option with key `b`: the engine changes it to the letter the learner saw. Do not write "the first option", "all of the above", or "option a" where "a" is only the article.
 
 **Playground folders.** With `playground=True`, `seed/<id>/` is copied to `playground/<id>/` when the exercise is first shown, and its `setup.sh` runs there and is deleted. The learner's git config is hidden from `setup.sh`. Resetting an exercise builds the folder again and deletes `answers/<id>.txt`. `reset` deletes all of `playground/` and `answers/*.txt`.
 
@@ -146,7 +150,9 @@ Paths are free, so lessons can sit in one flat folder or in `stageN/` folders.
 
 ## progress.txt
 
-The format is a contract with learners who already have progress: the current item id (or `COMPLETED`), then finished ids, `verified:<id>` and `skipped:<id>` lines. If the current id no longer exists, the learner continues after the item they finished last, or at the first unfinished one when nothing follows it. A learner who finished the course continues with items added after their last one.
+The format is a contract with learners who already have progress: the current item id (or `COMPLETED`), then finished ids, `verified:<id>` and `skipped:<id>` lines, then one `quiz:<question id>:<1|0>:<YYYY-MM-DD>` line per quiz answer, in the order the answers were given. `1` means right at the first try. An answer that is right at the second try is `0`, and a skipped question has no line. A question asked again gets a new line; the old one stays. A file with no quiz lines, as older engines wrote it, loads and is written back unchanged, and an older engine keeps the quiz lines when it writes the file. `reset` and `reset-progress` delete them with the rest. The lines store question ids: do not rename one without a reason.
+
+If the current id no longer exists, the learner continues after the item they finished last, or at the first unfinished one when nothing follows it. A learner who finished the course continues with items added after their last one.
 
 ## Lint a course
 

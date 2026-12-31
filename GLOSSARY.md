@@ -27,8 +27,12 @@ Help for one exercise, given in order from a nudge to the full answer.
 _Avoid_: Tip, solution
 
 **Quiz**:
-A set of multiple-choice questions about a stage, asked when the learner finishes it. The score does not block progress.
+A set of multiple-choice questions about a stage, asked when the learner finishes it. A wrong pick gets one more try. The score counts answers that are right at the first try, and does not block progress.
 _Avoid_: Test, exam
+
+**Review question**:
+A quiz question from an earlier stage, asked again at the end of a later one. The questions the learner missed come first.
+_Avoid_: Repeat, flashcard
 
 **Verifier**:
 The part of a course that decides whether an exercise passes, and says what is wrong when it does not.
@@ -43,5 +47,5 @@ A fixed point where the engine lets a course add its own behaviour.
 _Avoid_: Plugin, callback, extension
 
 **Progress**:
-What the engine remembers about one learner in one course: the current item, and which items are finished, verified or skipped.
+What the engine remembers about one learner in one course: the current item, which items are finished, verified or skipped, and every quiz answer.
 _Avoid_: State, history, score
