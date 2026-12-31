@@ -256,9 +256,11 @@ def _ask_quiz(course: Course, topics: list[Topic], stage_id: str, state: dict) -
     if review:
         topics = [*topics, Topic("review", "Review of earlier stages", review)]
     results = run_all(topics, course, console=console)
+    fresh = course.load_state()  # another terminal may have changed the progress while this one waited
     for outcome in (o for r in results for o in r.outcomes if not o.skipped):
-        st.record_quiz(state, outcome.question_id, outcome.first_try)
-    course.save_state(state)
+        st.record_quiz(fresh, outcome.question_id, outcome.first_try)
+    course.save_state(fresh)
+    state["quiz"] = fresh["quiz"]  # only the answers: the session reads the rest again at its next prompt
     render_summary(console, course, results)
 
 

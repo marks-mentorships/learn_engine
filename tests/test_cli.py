@@ -394,6 +394,27 @@ def test_a_question_missed_in_stage_0_is_asked_again_after_stage_1(cli, root, pr
     assert saved(root)[-3:] == ["quiz:q1:0:2026-12-30", "quiz:f1:1:2026-12-31", "quiz:q1:1:2026-12-31"]
 
 
+@pytest.mark.parametrize("command, keys, before", [
+    (["quiz", "--stage", "0"], "b\n", ["say_hello", "welcome"]),  # the quiz command
+    ([], "n\nb\nq\n", ["recap", "welcome", "say_hello"]),  # the quiz at the end of stage 0
+])
+def test_a_quiz_keeps_what_another_terminal_saved_while_it_waited(cli, root, progress, monkeypatch, command, keys, before):
+    monkeypatch.setattr("learn_engine.state.today", lambda: "2026-12-31")
+    (root / "quiz" / "stage0.yaml").write_text(
+        'topic: first\nquestions: [{id: q2, prompt: "True or false?", options: {a: "True", b: "False"}, answer: b}]')
+    progress(*before)
+    elsewhere = ["goodbye", "welcome", "say_hello", "recap", "make_report", "skipped:make_report"]
+    ask = session.run_all
+
+    def ask_after_the_other_terminal(*args, **kwargs):
+        progress(*elsewhere)  # saved while this quiz sits at its question
+        return ask(*args, **kwargs)
+
+    monkeypatch.setattr(session, "run_all", ask_after_the_other_terminal)
+    cli(*command, keys=keys)
+    assert saved(root) == [*elsewhere, "quiz:q2:1:2026-12-31"]
+
+
 # --- The keys ---
 
 def test_hint_key_gives_one_more_hint_each_time(cli, progress):
