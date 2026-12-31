@@ -34,7 +34,7 @@ def test_refuses_a_folder_with_files(tmp_path):
 def test_new_course_installs_and_passes_ci(tmp_path):
     course = new_course(tmp_path / "course", **ARGS)
     created = files(course)
-    assert {".gitignore", ".github/workflows/ci.yml"} <= created
+    assert {".gitignore", ".github/workflows/ci.yml", ".agents/skills/tutor/SKILL.md", ".claude/skills/tutor/SKILL.md"} <= created
     for path in created:
         text = (course / path).read_text()
         assert not any(left in text for left in ("COURSE_NAME", "__COMMAND__", "__REPO__")), path

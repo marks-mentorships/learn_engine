@@ -1,10 +1,12 @@
+import shutil
 import subprocess
 import sys
 
 import pytest
 import yaml
 
-from learn_engine.lint import lint
+from learn_engine.lint import TUTOR_FOLDERS, lint
+from learn_engine.scaffold import TEMPLATE, new_course
 
 
 def question(qid, answer="a", **extra):
@@ -13,7 +15,9 @@ def question(qid, answer="a", **extra):
 
 @pytest.fixture
 def clean(root):
-    """The fixture course with its two deliberate gaps closed and a quiz without tells."""
+    """The fixture course with its two deliberate gaps closed, a quiz without tells and the tutor skill."""
+    for folder in TUTOR_FOLDERS:
+        shutil.copytree(TEMPLATE / "agents" / "skills" / "tutor", root / folder)
     edit(root, "curriculum.yaml", lambda d: d["stages"][1]["items"][0].update(quiz="quiz/stage1.yaml", hints="hints/say_hello.md"))
     (root / "lessons/stage1/not_written_yet.html").write_text("<p>bye</p>")
     for stage, answers in (("stage0", "ac"), ("stage1", "ca")):
@@ -106,6 +110,26 @@ def test_broken_yaml_is_reported(clean):
     assert any(e.startswith("quiz/stage1.yaml: could not be read") for e in lint(clean).errors)
     (clean / "curriculum.yaml").write_text("a: [")
     assert lint(clean).errors[0].startswith("curriculum.yaml: could not be read")
+
+
+def test_tutor_skill_must_be_in_both_folders_and_the_same(tmp_path):
+    course = new_course(tmp_path / "course", name="Learn X", slug="x", command="x-learn")
+    report = lint(course)
+    assert (report.errors, report.warnings, report.notes) == ([], [], [])
+
+    (course / ".claude/skills/tutor/references/course.md").write_text("another card")
+    (course / ".agents/skills/tutor/extra.md").write_text("only here")
+    (course / ".agents/skills/tutor/.DS_Store").write_text("not a skill file")
+    assert lint(course).errors == [
+        ".claude/skills/tutor/extra.md: is not the same as .agents/skills/tutor/extra.md",
+        ".claude/skills/tutor/references/course.md: is not the same as .agents/skills/tutor/references/course.md",
+    ]
+
+    shutil.rmtree(course / ".claude")
+    assert lint(course).errors == [
+        ".claude/skills/tutor/SKILL.md: the tutor skill needs this file",
+        ".claude/skills/tutor/references/course.md: the tutor skill needs this file",
+    ]
 
 
 def test_course_command_knows_its_verifiers(clean, cli):
