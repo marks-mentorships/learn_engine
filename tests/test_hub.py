@@ -37,7 +37,7 @@ def calls(monkeypatch):
 
 def test_catalogue():
     courses = load_catalogue()
-    assert len(courses) == 17 == len({c["slug"] for c in courses})
+    assert len(courses) == 18 == len({c["slug"] for c in courses})
     private = {c["slug"] for c in courses if c["visibility"] == "private"}
     assert private == {"learn_" + name for name in PRIVATE}
     assert all(("url" in c) == (c["slug"] not in private) for c in courses)
