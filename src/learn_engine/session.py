@@ -8,7 +8,7 @@ from rich.markup import escape
 from rich.panel import Panel
 
 from learn_engine import state as st
-from learn_engine.commands import describe_error
+from learn_engine.commands import describe_error, run_command
 from learn_engine.course import Course
 from learn_engine.curriculum import CurriculumItem
 from learn_engine.exercises import reset_exercise, seed_exercise
@@ -38,7 +38,8 @@ def show_item(course: Course, item: CurriculumItem, state: dict) -> None:
 
     details = ""
     if item.exercise:
-        details = f"\nFile: [green]{escape(item.exercise)}[/]\n[dim]Open the file for step-by-step instructions.[/]"
+        details = (f"\nFile: [green]{escape(item.exercise)}[/]\n"
+                   "[dim]Press [bold]e[/] to open it for step-by-step instructions.[/]")
     note = course.hooks.item_note(item) if course.hooks.item_note else None
     if note:
         details += f"\n[yellow]{escape(note)}[/]"
@@ -63,6 +64,8 @@ def show_prompt(item: CurriculumItem, state: dict) -> None:
     if not st.is_verified(state, item.id):
         console.print("\n[dim]Press [bold]l[/] to read the lesson before starting.[/]")
     parts = ["[bold]l[/]:lesson"]
+    if item.exercise:
+        parts.append("[bold]e[/]:exercise")
     if item.has_verifier:
         parts += ["[bold]h[/]:hint", "[bold]v[/]:verify"]
     parts.append("[bold]n[/]:next")
@@ -72,7 +75,8 @@ def show_prompt(item: CurriculumItem, state: dict) -> None:
     if item.type == "exercise":
         parts.append("[bold]x[/]:reset-exercise")
     parts += ["[bold]r[/]:reset-progress", "[bold]q[/]:quit"]
-    console.print("\n" + "  ".join(parts) + ", then Enter ? ", end="")
+    # highlight=False: Rich would colour "e:e" and "c:c" as if they were part of an address
+    console.print("\n" + "  ".join(parts) + ", then Enter ? ", end="", highlight=False)
 
 
 def _ask_yes(question: str) -> bool:
@@ -97,6 +101,25 @@ def action_read(item: CurriculumItem) -> None:
     webbrowser.open(path.resolve().as_uri())
 
 
+def action_open_exercise(item: CurriculumItem) -> None:
+    """Open the exercise file: a page in the browser, any other file in VS Code. Always print where it is."""
+    path = item.exercise_path
+    if not path or not path.exists():
+        console.print("\n[dim]No exercise file found for this item.[/]")
+        return
+    path = path.resolve()
+    if path.suffix == ".html":
+        how = "Opening exercise in browser..."
+        webbrowser.open(path.as_uri())
+    else:
+        try:
+            run_command(["code", str(path)], cwd=item.root, timeout=30)
+            how = "Opened exercise in VS Code."
+        except RuntimeError:  # no `code` on the PATH, or it could not open the file
+            how = "Open the exercise in your editor."
+    console.print(f"\n[dim]{how}[/]\n[cyan]{escape(str(path))}[/]", soft_wrap=True)
+
+
 def run_verifier(course: Course, item: CurriculumItem) -> VerifyResult:
     """Check an item. A verifier that is unknown or crashes gives one failed result, never an exception."""
     path = str(item.exercise_path or item.lesson_path)
@@ -116,7 +139,8 @@ def action_verify(course: Course, item: CurriculumItem, state: dict) -> bool:
         console.print("\n[dim]Nothing to verify for this item. Press [bold]n[/] to advance.[/]")
         return False
     console.print(f"\nVerifying [cyan]{escape(item.id)}[/]...")
-    result = run_verifier(course, item)
+    with console.status("[dim]Ctrl-C stops the check.[/]", spinner="line"):  # "line" is ASCII: no icons in the engine
+        result = run_verifier(course, item)
 
     if not result.syntax_ok:
         console.print(f"\n[red]FAIL: Syntax error[/] — {escape(str(result.syntax_error))}\n")
@@ -154,6 +178,23 @@ def action_hint(item: CurriculumItem) -> None:
         console.print(f"[bold yellow]-- Hint {i} --[/]")
         console.print(Markdown(hint))
         console.print()
+
+
+def action_next_hint(item: CurriculumItem, seen: int) -> int:
+    """Print the hint after the `seen` ones the learner already has, or all of them once every one was seen.
+
+    Returns the new count.
+    """
+    hints = item.hints
+    if seen >= len(hints):
+        action_hint(item)
+        return seen
+    left = len(hints) - seen - 1
+    console.print(f"\n[bold yellow]-- Hint {seen + 1} of {len(hints)} --[/]")
+    console.print(Markdown(hints[seen]))
+    console.print(f"\n[dim]Press [bold]h[/] again for the next hint ({left} left).[/]" if left
+                  else "\n[dim]That was the last hint. Press [bold]h[/] again to see them all.[/]")
+    return seen + 1
 
 
 def action_reset_exercise(course: Course, item: CurriculumItem) -> bool:
@@ -245,12 +286,14 @@ def action_next(course: Course, item: CurriculumItem, state: dict, skip: bool = 
     if skip:
         st.mark_skipped(state, item.id)
     elif _can_skip(item, state):
+        open_it = "[bold]e[/] to open it, " if item.exercise else ""
         console.print(
             "\n[yellow]Warning: Finish the current exercise first.[/] "
-            "Press [bold]v[/] to verify, or [bold]s[/] to skip it.\n"
+            f"Press {open_it}[bold]v[/] to verify, or [bold]s[/] to skip it.\n"
         )
         return item
 
+    review = item.id in state["done"]  # not is_done(): a pass counts as done before the learner first moves on
     st.mark_done(state, item.id)
     idx = course.get_index(item.id)
     is_last = idx + 1 == len(course.items)
@@ -259,7 +302,7 @@ def action_next(course: Course, item: CurriculumItem, state: dict, skip: bool = 
     state["current"] = following.id if following else ""
     course.save_state(state)  # before the quiz, so a problem there cannot lose the step
 
-    if course.is_last_in_stage(item):
+    if course.is_last_in_stage(item) and not review:
         run_stage_quiz(course, item.stage_id)
     if following:
         if is_last:
@@ -309,6 +352,7 @@ def _restart(course: Course) -> CurriculumItem:
 def interactive_session(course: Course) -> None:
     state = course.load_state()
     course.save_state(state)
+    hints_seen: dict[str, int] = {}  # item id -> hints shown in this session
     item = course.get_item(state["current"])
     if item:
         show_item(course, item, state)
@@ -330,10 +374,15 @@ def interactive_session(course: Course) -> None:
             break
         elif cmd == "l":
             action_read(item)
+        elif cmd == "e":
+            action_open_exercise(item)
         elif cmd == "v":
-            action_verify(course, item, state)
+            try:
+                action_verify(course, item, state)
+            except KeyboardInterrupt:  # Ctrl-C ends a slow check, not the course
+                console.print("\n[yellow]Check stopped.[/]")
         elif cmd == "h":
-            action_hint(item)
+            hints_seen[item.id] = action_next_hint(item, hints_seen.get(item.id, 0))
         elif cmd in ("n", "s"):
             if cmd == "s" and not confirm_skip(course, item, state):
                 continue
@@ -345,7 +394,7 @@ def interactive_session(course: Course) -> None:
         elif cmd == "x":
             if item.type == "lesson":
                 console.print("\n[dim]Nothing to reset for a lesson.[/]")
-            else:
+            elif _ask_yes("\n[yellow]Reset this exercise to its starting files?[/] This deletes your work in it."):
                 action_reset_exercise(course, item)
         elif cmd == "r":
             if _ask_yes("\n[yellow]Reset progress and jump back to step 1?[/]"):
