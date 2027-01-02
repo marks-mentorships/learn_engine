@@ -43,6 +43,12 @@ courses:
     description: SQL from your first SELECT to window functions, on DuckDB.
     visibility: public
     url: https://github.com/marks-mentorships/learn_sql
+  - slug: learn_api
+    title: Learn APIs
+    command: api-learn
+    description: Send requests with curl and Postman, then design an API.
+    visibility: public
+    url: https://github.com/marks-mentorships/learn_api
   - slug: learn_python
     title: Learn Python
     command: python-learn
